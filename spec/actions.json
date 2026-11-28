@@ -1,0 +1,1486 @@
+{
+  "apiVersion": "2.88.0",
+  "source": "Stagera action registry (supabase/functions/api/mcp-actions.ts)",
+  "actions": [
+    {
+      "name": "accessory_rule.add",
+      "capability": "inventory:write",
+      "target": "accessory_rule",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "accessory_rule.remove",
+      "capability": "inventory:write",
+      "target": "accessory_rule",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "accessory_rule.update",
+      "capability": "inventory:write",
+      "target": "accessory_rule",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "agent.set_enabled",
+      "capability": "agents:write",
+      "target": "agent",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "agent_decision.resolve",
+      "capability": "agents:write",
+      "target": "agent_decision",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "branding.publish_surface",
+      "capability": "branding:write",
+      "target": "surface_branding",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "branding.restore_version",
+      "capability": "branding:write",
+      "target": "surface_branding",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "branding.set_hide_platform_branding",
+      "capability": "branding:write",
+      "target": "tenant_branding",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "branding.update_surface_content",
+      "capability": "branding:write",
+      "target": "surface_branding",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "call_sheet.refresh",
+      "capability": "crew:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.archive",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.billing_defaults.set",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.create",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.delete",
+      "capability": "records:delete",
+      "target": "client",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.organization.set",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.point_person.set",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.quickbooks_link.clear",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.quickbooks_link.set",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.quiet_default.set",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.unarchive",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client.update",
+      "capability": "contacts:write",
+      "target": "client",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_contact.archive",
+      "capability": "contacts:write",
+      "target": "client_contact",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_contact.create",
+      "capability": "contacts:write",
+      "target": "client_contact",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_contact.roles.set",
+      "capability": "contacts:write",
+      "target": "client_contact",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_contact.set_primary",
+      "capability": "contacts:write",
+      "target": "client_contact",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_contact.update",
+      "capability": "contacts:write",
+      "target": "client_contact",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment.archive",
+      "capability": "contacts:write",
+      "target": "client_equipment",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment.create",
+      "capability": "contacts:write",
+      "target": "client_equipment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment.create_inspection_job",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment.update",
+      "capability": "contacts:write",
+      "target": "client_equipment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment_inspection.attach_reports",
+      "capability": "contacts:write",
+      "target": "client_equipment_inspection",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment_inspection.record",
+      "capability": "contacts:write",
+      "target": "client_equipment_inspection",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_equipment_inspection.void",
+      "capability": "contacts:write",
+      "target": "client_equipment_inspection",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_navigation.publish",
+      "capability": "settings:write",
+      "target": "client_navigation",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_navigation.restore_version",
+      "capability": "settings:write",
+      "target": "client_navigation",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "client_navigation.save_draft",
+      "capability": "settings:write",
+      "target": "client_navigation",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "communication.email.send",
+      "capability": "communications:send",
+      "target": "communication",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "communication.notification.send",
+      "capability": "communications:send",
+      "target": "communication",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "communication.sms.send",
+      "capability": "communications:send",
+      "target": "communication",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew.assign",
+      "capability": "crew:write",
+      "target": "shift_role_slot",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew.availability_request.send",
+      "capability": "crew:write",
+      "target": "shift_role_slot",
+      "destructive": false,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew.release",
+      "capability": "crew:write",
+      "target": "shift_role_candidate",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew.staff_job",
+      "capability": "crew:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_certification.add",
+      "capability": "crew:write",
+      "target": "crew_certification",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_certification.remove",
+      "capability": "crew:write",
+      "target": "crew_certification",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_certification.update",
+      "capability": "crew:write",
+      "target": "crew_certification",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_form.assign",
+      "capability": "crew_forms:write",
+      "target": "crew_form_template",
+      "destructive": false,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_form.remind",
+      "capability": "crew_forms:write",
+      "target": "crew_form_assignment",
+      "destructive": false,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_form.void",
+      "capability": "crew_forms:write",
+      "target": "crew_form_assignment",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_member.create",
+      "capability": "contacts:write",
+      "target": "crew_member",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_member.update",
+      "capability": "contacts:write",
+      "target": "crew_member",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_per_diem.set",
+      "capability": "crew:write",
+      "target": "event",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "crew_role.set_required_certifications",
+      "capability": "crew:write",
+      "target": "crew_role",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "custom_field.create",
+      "capability": "settings:write",
+      "target": "custom_field_definition",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "custom_field.update",
+      "capability": "settings:write",
+      "target": "custom_field_definition",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "custom_field.visibility.set",
+      "capability": "settings:write",
+      "target": "custom_field_definition",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "day_shift.create",
+      "capability": "crew:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "day_shift.update",
+      "capability": "crew:write",
+      "target": "event_day_shift",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "document.attach",
+      "capability": "documents:write",
+      "target": "document",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "document.set_share_with_client",
+      "capability": "documents:write",
+      "target": "document",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment.create",
+      "capability": "equipment:write",
+      "target": "equipment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment.update",
+      "capability": "equipment:write",
+      "target": "equipment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_alternate.add",
+      "capability": "inventory:write",
+      "target": "equipment_alternate",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_alternate.remove",
+      "capability": "inventory:write",
+      "target": "equipment_alternate",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_asset.create",
+      "capability": "inventory:write",
+      "target": "equipment_asset",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_asset.status.set",
+      "capability": "inventory:write",
+      "target": "equipment_asset",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_asset.update",
+      "capability": "inventory:write",
+      "target": "equipment_asset",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_category.create",
+      "capability": "inventory:write",
+      "target": "equipment_category",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_category.update",
+      "capability": "inventory:write",
+      "target": "equipment_category",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_reservation.create",
+      "capability": "equipment:write",
+      "target": "equipment_reservation",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "equipment_reservation.update",
+      "capability": "equipment:write",
+      "target": "equipment_reservation",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.cancel",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.create",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.delete",
+      "capability": "records:delete",
+      "target": "event",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.point_person.set",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.quiet.set",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.reference.set",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.successor.set",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.tracking.set",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event.update",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event_contract.send",
+      "capability": "communications:send",
+      "target": "event_contract",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event_job.create",
+      "capability": "events:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event_job.delete",
+      "capability": "records:delete",
+      "target": "event_job",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event_job.slots.set",
+      "capability": "crew:write",
+      "target": "event_job",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event_job.slots.unset",
+      "capability": "crew:write",
+      "target": "event_job",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "event_job.update",
+      "capability": "events:write",
+      "target": "event_job",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "feedback.submit",
+      "capability": "core:read",
+      "target": "feedback",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "invoice.create",
+      "capability": "financial_documents:write",
+      "target": "invoice",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "invoice.delete",
+      "capability": "records:delete",
+      "target": "invoice",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "invoice.payment_link.create",
+      "capability": "payments:write",
+      "target": "invoice",
+      "destructive": false,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "invoice.send",
+      "capability": "financial_documents:write",
+      "target": "invoice",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "invoice.update",
+      "capability": "financial_documents:write",
+      "target": "invoice",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "invoice_payment.record",
+      "capability": "payments:record",
+      "target": "invoice",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": true
+    },
+    {
+      "name": "job.shifts.build",
+      "capability": "crew:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_gear.import_quote",
+      "capability": "equipment:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_gear.reserve",
+      "capability": "equipment:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_gear.sync_quote",
+      "capability": "equipment:write",
+      "target": "event",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_kit.release",
+      "capability": "equipment:write",
+      "target": "kit_hold",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_kit_pool.assign",
+      "capability": "equipment:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_kit_pool.reserve",
+      "capability": "equipment:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "job_kit_pool.update",
+      "capability": "equipment:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit.create",
+      "capability": "inventory:write",
+      "target": "kit",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit.update",
+      "capability": "inventory:write",
+      "target": "kit",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_item.add",
+      "capability": "inventory:write",
+      "target": "kit_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_item.remove",
+      "capability": "inventory:write",
+      "target": "kit_item",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_item.update",
+      "capability": "inventory:write",
+      "target": "kit_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_type.create",
+      "capability": "inventory:write",
+      "target": "kit_type",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_type.update",
+      "capability": "inventory:write",
+      "target": "kit_type",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_unit.add",
+      "capability": "inventory:write",
+      "target": "kit_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "kit_unit.remove",
+      "capability": "inventory:write",
+      "target": "kit_item",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "lead.first_reply.draft",
+      "capability": "agents:write",
+      "target": "opportunity",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "lead.intake_link.create",
+      "capability": "agents:write",
+      "target": "opportunity",
+      "destructive": false,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "maintenance_log.add",
+      "capability": "inventory:write",
+      "target": "equipment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "maintenance_record.create",
+      "capability": "inventory:write",
+      "target": "maintenance_record",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "maintenance_record.update",
+      "capability": "inventory:write",
+      "target": "maintenance_record",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "maintenance_schedule.set",
+      "capability": "inventory:write",
+      "target": "equipment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "navigation.publish",
+      "capability": "settings:write",
+      "target": "app_navigation",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "navigation.save_draft",
+      "capability": "settings:write",
+      "target": "app_navigation",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package.archive",
+      "capability": "inventory:write",
+      "target": "package",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package.create",
+      "capability": "inventory:write",
+      "target": "package",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package.unarchive",
+      "capability": "inventory:write",
+      "target": "package",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package.update",
+      "capability": "inventory:write",
+      "target": "package",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package_item.add",
+      "capability": "inventory:write",
+      "target": "package_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package_item.remove",
+      "capability": "inventory:write",
+      "target": "package_item",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "package_item.update",
+      "capability": "inventory:write",
+      "target": "package_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pdf_template.update",
+      "capability": "settings:write",
+      "target": "pdf_layout_template",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pick_list.create",
+      "capability": "pick_lists:write",
+      "target": "pick_list",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pick_list.update",
+      "capability": "pick_lists:write",
+      "target": "pick_list",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pick_list_item.add",
+      "capability": "pick_lists:write",
+      "target": "pick_list_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pick_list_item.progress",
+      "capability": "pick_lists:write",
+      "target": "pick_list_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pick_list_item.remove",
+      "capability": "pick_lists:write",
+      "target": "pick_list_item",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "pick_list_item.update",
+      "capability": "pick_lists:write",
+      "target": "pick_list_item",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quickbooks.settings.update",
+      "capability": "settings:write",
+      "target": "quickbooks_config",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.approve",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": true
+    },
+    {
+      "name": "quote.create",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.crew_plan.build",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.crew_plan.set_seat",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.delete",
+      "capability": "records:delete",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.draft_from_lead",
+      "capability": "agents:write",
+      "target": "opportunity",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.line_sourcing.set",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.submit",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.update",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote.vendor_pos.create",
+      "capability": "financial_documents:write",
+      "target": "quote",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "quote_builder.remove_rule",
+      "capability": "agents:write",
+      "target": "quote_drafter_rule",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "role.create",
+      "capability": "crew:write",
+      "target": "crew_role",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "saved_view.create_shared",
+      "capability": "settings:write",
+      "target": "saved_list_view",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "saved_view.delete",
+      "capability": "settings:write",
+      "target": "saved_list_view",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "saved_view.update",
+      "capability": "settings:write",
+      "target": "saved_list_view",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "series.create",
+      "capability": "events:write",
+      "target": "event_series",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "series.crew.assign",
+      "capability": "crew:write",
+      "target": "event_series",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "series.update",
+      "capability": "events:write",
+      "target": "event_series",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "slot.cancel",
+      "capability": "crew:write",
+      "target": "shift_role_slot",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "slot.create",
+      "capability": "crew:write",
+      "target": "event",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "slot.update",
+      "capability": "crew:write",
+      "target": "shift_role_slot",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "statuses.publish",
+      "capability": "settings:write",
+      "target": "app_pipeline",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "statuses.restore_version",
+      "capability": "settings:write",
+      "target": "app_pipeline",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "statuses.save_draft",
+      "capability": "settings:write",
+      "target": "app_pipeline",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "stock_adjustment.create",
+      "capability": "inventory:write",
+      "target": "equipment",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vehicle.assign",
+      "capability": "equipment:write",
+      "target": "equipment_reservation",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vehicle.create",
+      "capability": "inventory:write",
+      "target": "vehicle",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vehicle.update",
+      "capability": "inventory:write",
+      "target": "vehicle",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vehicle_booking.add",
+      "capability": "equipment:write",
+      "target": "event_vehicle_assignment",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vehicle_booking.remove",
+      "capability": "equipment:write",
+      "target": "event_vehicle_assignment",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vendor.archive",
+      "capability": "contacts:write",
+      "target": "vendor",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vendor.create",
+      "capability": "contacts:write",
+      "target": "vendor",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vendor.unarchive",
+      "capability": "contacts:write",
+      "target": "vendor",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "vendor.update",
+      "capability": "contacts:write",
+      "target": "vendor",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "venue.create",
+      "capability": "events:write",
+      "target": "venue",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "venue.set_contacts",
+      "capability": "events:write",
+      "target": "venue",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "venue.set_rigging_points",
+      "capability": "events:write",
+      "target": "venue",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "venue.update",
+      "capability": "events:write",
+      "target": "venue",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "warehouse.archive",
+      "capability": "inventory:write",
+      "target": "warehouse",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "warehouse.create",
+      "capability": "inventory:write",
+      "target": "warehouse",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "warehouse.unarchive",
+      "capability": "inventory:write",
+      "target": "warehouse",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "warehouse.update",
+      "capability": "inventory:write",
+      "target": "warehouse",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "warehouse_transfer.create",
+      "capability": "inventory:write",
+      "target": "warehouse_transfer",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "warehouse_transfer.status.set",
+      "capability": "inventory:write",
+      "target": "warehouse_transfer",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "webhook.create",
+      "capability": "webhooks:write",
+      "target": "webhook_endpoint",
+      "destructive": true,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "webhook.pause",
+      "capability": "webhooks:write",
+      "target": "webhook_endpoint",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "webhook.resume",
+      "capability": "webhooks:write",
+      "target": "webhook_endpoint",
+      "destructive": false,
+      "openWorld": true,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "workflow.archive",
+      "capability": "workflows:write",
+      "target": "automation_workflow",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "workflow.create",
+      "capability": "workflows:write",
+      "target": "automation_workflow",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "workflow.publish",
+      "capability": "workflows:write",
+      "target": "automation_workflow",
+      "destructive": true,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "workflow.test_run",
+      "capability": "workflows:write",
+      "target": "automation_workflow",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    },
+    {
+      "name": "workflow.update_draft",
+      "capability": "workflows:write",
+      "target": "automation_workflow",
+      "destructive": false,
+      "openWorld": false,
+      "needsOwnerApproval": false
+    }
+  ]
+}

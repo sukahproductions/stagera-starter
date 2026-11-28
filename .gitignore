@@ -1,0 +1,12 @@
+# Sign-in state: tokens and the registered client. Never commit.
+.stagera/
+
+# Environment files of any kind.
+.env
+.env.*
+
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store

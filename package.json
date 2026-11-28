@@ -1,0 +1,49 @@
+{
+  "name": "stagera-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Starter app for building your own pages and tools on Stagera.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "tsx server/main.ts --dev",
+    "dev:fake": "tsx server/main.ts --dev --fake",
+    "start": "tsx server/main.ts",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "gen:api": "tsx scripts/gen-api.ts",
+    "gen:context": "tsx scripts/gen-context.ts",
+    "check:deps": "tsx scripts/check-deps.ts",
+    "check:ages": "tsx scripts/check-ages.ts",
+    "check": "npm run typecheck && npm run lint && npm run check:deps && npm test && npm run build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "jsdom": "31.0.1",
+    "openapi-typescript": "7.13.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,0 +1,102 @@
+// Where the starter talks to. The upstream hosts are fixed here, in code; the
+// browser cannot change them and nothing in the environment overrides them.
+// Only the local port can be changed (STAGERA_STARTER_PORT), and changing it
+// registers a new local client with Stagera on the next sign-in.
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { stateDirFor } from "./state-dir";
+
+export type AuthServerEndpoints = {
+  issuer: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  registrationEndpoint: string;
+};
+
+export type StarterConfig = {
+  /** Local port on 127.0.0.1. 0 picks a free port (tests only). */
+  port: number;
+  /** Stagera Public API v2 base, with no trailing slash. */
+  apiBase: string;
+  authServer: AuthServerEndpoints;
+  /** The protected resource the token is for (the Stagera MCP audience). */
+  resource: string;
+  scopes: readonly string[];
+  /** Shown to the admin on Stagera's consent page as "Local app". */
+  clientName: string;
+  /** Folder that holds session.json and client.json, outside the repo (server/state-dir.ts). */
+  stateDir: string;
+  /** The committed list of actions this app may run (stagera.actions.json). */
+  actionsAllowlistPath: string;
+  /** Longest wait for one Stagera call. */
+  upstreamTimeoutMs: number;
+  /** Largest Stagera reply the server will pass on. */
+  maxUpstreamBytes: number;
+  /** "fake" when running against the made-up Stagera (npm run dev:fake). */
+  mode: "live" | "fake";
+};
+
+export const UPSTREAM_TIMEOUT_MS = 30_000;
+export const MAX_UPSTREAM_BYTES = 10 * 1024 * 1024;
+
+export const DEFAULT_PORT = 8719;
+
+// From https://app.stagera.ai/api/v2/openapi.json `servers`: the direct URL
+// is the one recommended for scripted calls, since the app.stagera.ai alias
+// may be challenged by bot protection.
+export const STAGERA_API_BASE = "https://dkgkqkkoqriebjlaufcx.supabase.co/functions/v1/api/v2";
+
+// From https://mcp.stageraos.dev/.well-known/oauth-protected-resource and the
+// authorization server metadata it points to.
+const ISSUER = "https://dkgkqkkoqriebjlaufcx.supabase.co/auth/v1";
+export const STAGERA_AUTH_SERVER: AuthServerEndpoints = {
+  issuer: ISSUER,
+  authorizationEndpoint: `${ISSUER}/oauth/authorize`,
+  tokenEndpoint: `${ISSUER}/oauth/token`,
+  registrationEndpoint: `${ISSUER}/oauth/clients/register`,
+};
+export const STAGERA_RESOURCE = "https://mcp.stageraos.dev/mcp";
+export const STAGERA_SCOPES = ["openid", "email", "profile", "offline_access"] as const;
+export const CLIENT_NAME = "Stagera starter app";
+
+export function parsePort(raw: string | undefined): number {
+  if (raw === undefined || raw === "") return DEFAULT_PORT;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error("STAGERA_STARTER_PORT must be a whole number from 1024 to 65535");
+  }
+  return port;
+}
+
+export function productionConfig(rootDir: string, env: { STAGERA_STARTER_PORT?: string } = {}): StarterConfig {
+  return {
+    port: parsePort(env.STAGERA_STARTER_PORT),
+    apiBase: STAGERA_API_BASE,
+    authServer: STAGERA_AUTH_SERVER,
+    resource: STAGERA_RESOURCE,
+    scopes: STAGERA_SCOPES,
+    clientName: CLIENT_NAME,
+    stateDir: stateDirFor(rootDir),
+    actionsAllowlistPath: resolve(rootDir, "stagera.actions.json"),
+    upstreamTimeoutMs: UPSTREAM_TIMEOUT_MS,
+    maxUpstreamBytes: MAX_UPSTREAM_BYTES,
+    mode: "live",
+  };
+}
+
+/** Tests point the same code at the in-process fakes. */
+export function testConfig(
+  overrides: Pick<StarterConfig, "apiBase" | "authServer" | "stateDir"> & Partial<StarterConfig>,
+): StarterConfig {
+  return {
+    port: 0,
+    actionsAllowlistPath: resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "stagera.actions.json"),
+    upstreamTimeoutMs: UPSTREAM_TIMEOUT_MS,
+    maxUpstreamBytes: MAX_UPSTREAM_BYTES,
+    mode: "live",
+    resource: STAGERA_RESOURCE,
+    scopes: STAGERA_SCOPES,
+    clientName: CLIENT_NAME,
+    ...overrides,
+  };
+}

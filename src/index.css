@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+/* One accent colour for the whole app. Change it here. */
+:root {
+  --accent: #2563eb;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #ffffff;
+}

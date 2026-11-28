@@ -1,0 +1,122 @@
+// Typed reads from Stagera, through the local server. The browser never holds
+// a token: it calls /api/stagera/<path> on this app and the server adds the
+// sign-in. Types come from src/api/schema.d.ts (npm run gen:api).
+import type { paths } from "../api/schema";
+
+export class StageraError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const SIGNED_OUT_EVENT = "stagera:signed-out";
+
+/** Every call to this app's /api carries this header; the server refuses calls without it. */
+export function starterFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    headers: { "X-Starter": "1", Accept: "application/json", ...(init.headers as Record<string, string> | undefined) },
+  });
+}
+
+export async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function errorFrom(status: number, body: unknown): StageraError {
+  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  const code = typeof error?.code === "string" ? error.code : `http_${status}`;
+  const message = typeof error?.message === "string" ? error.message : code;
+  return new StageraError(status, code, message);
+}
+
+export async function checked(response: Response): Promise<unknown> {
+  const body = await readJson(response);
+  if (!response.ok) {
+    const error = errorFrom(response.status, body);
+    if (error.code === "signed_out") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    throw error;
+  }
+  return body;
+}
+
+// ---- types derived from the generated schema ----
+
+/** Every path in the spec that has a GET. */
+export type ReadPath = {
+  [P in keyof paths]: [paths[P]["get"]] extends [never] ? never : [paths[P]["get"]] extends [undefined] ? never : P;
+}[keyof paths];
+
+type Get<P extends ReadPath> = NonNullable<paths[P]["get"]>;
+type QueryOf<P extends ReadPath> = Get<P> extends { parameters: { query?: infer Q } } ? ([Q] extends [never] ? undefined : Q) : undefined;
+export type ReadResponse<P extends ReadPath> = Get<P> extends { responses: { 200: { content: { "application/json": infer R } } } }
+  ? R
+  : unknown;
+type PathKeys<S> = S extends `${string}{${infer K}}${infer Rest}` ? K | PathKeys<Rest> : never;
+
+export type ReadOptions<P extends ReadPath> = {
+  params?: { [K in PathKeys<P>]: string };
+  query?: QueryOf<P>;
+};
+
+function buildPath(path: string, params: Record<string, string> | undefined, query: object | undefined): string {
+  const filled = path.replace(/\{([^}]+)\}/g, (_m, key: string) => {
+    const value = params?.[key];
+    if (value === undefined) throw new Error(`Missing path value: ${key}`);
+    return encodeURIComponent(value);
+  });
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null) search.set(key, String(value));
+  }
+  const qs = search.toString();
+  return `/api/stagera${filled}${qs ? `?${qs}` : ""}`;
+}
+
+/** A read whose reply shape the spec describes. */
+export async function stageraGet<P extends ReadPath>(path: P, options: ReadOptions<P> = {}): Promise<ReadResponse<P>> {
+  return stageraGetAs<ReadResponse<P>>(path, options as { params?: Record<string, string>; query?: object });
+}
+
+/**
+ * A read whose reply the spec only calls "object". T comes from
+ * src/api/shapes.ts, written from Stagera's API code; check it against a real
+ * reply before relying on a field.
+ */
+export async function stageraGetAs<T>(path: ReadPath, options: { params?: Record<string, string>; query?: object } = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await starterFetch(buildPath(path, options.params, options.query));
+  } catch {
+    throw new StageraError(0, "network", "network");
+  }
+  return (await checked(response)) as T;
+}
+
+/** Follows cursor pages until done or `maxPages` is reached. */
+export async function readAllPages<T>(
+  load: (cursor: string | undefined) => Promise<{ data: T[]; pagination?: { next_cursor?: string | null; has_more?: boolean } }>,
+  maxPages = 10,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page += 1) {
+    const result = await load(cursor);
+    rows.push(...result.data);
+    const next = result.pagination?.next_cursor;
+    if (!result.pagination?.has_more || !next) break;
+    cursor = next;
+  }
+  return rows;
+}

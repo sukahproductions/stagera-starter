@@ -1,0 +1,20 @@
+# Stagera starter app
+<!-- DRAFT COPY (Cruz) -->
+
+> A shop's own app on Stagera's backend. It runs on the shop's computer, signed in as a Stagera admin, and reads and changes Stagera data through Stagera's API.
+
+Built against Stagera Public API 2.88.0 (133 reads, 185 actions). Every change is prepared, shown to the person, confirmed, then executed.
+
+## Start here
+- [CLAUDE.md](CLAUDE.md): what Stagera is, the words shops use, how this repo is laid out, how to add a page, and the rules.
+- [docs/ai-context.md](docs/ai-context.md): every read and action, grouped by area. Read it before guessing an endpoint.
+- [PROMPT.md](PROMPT.md): the setup prompt for Claude Code.
+
+## Code
+- [src/lib/api.ts](src/lib/api.ts): typed reads through the local server.
+- [src/lib/actions.tsx](src/lib/actions.tsx): describe, prepare, confirm and execute.
+- [src/routes.tsx](src/routes.tsx): the list of pages.
+
+## Optional
+- [spec/openapi.json](spec/openapi.json): the pinned Stagera API spec.
+- [spec/actions.json](spec/actions.json): the pinned action list with permissions and flags.
