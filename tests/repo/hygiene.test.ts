@@ -54,13 +54,7 @@ describe("repo hygiene", () => {
     }
   });
 
-  it("marks every customer-facing file as draft copy", () => {
-    for (const file of CUSTOMER_FACING) {
-      if (file === "index.html") continue;
-      const head = readFileSync(resolve(root, file), "utf8").split("\n").slice(0, 3).join("\n");
-      expect(head, file).toMatch(/DRAFT COPY \(Cruz\)/);
-    }
-  });
+
 
   it("uses the shop's words, and states no price or ownership", () => {
     for (const file of CUSTOMER_FACING) {

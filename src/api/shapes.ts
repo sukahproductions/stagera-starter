@@ -50,3 +50,5 @@ export type Reservation = components["schemas"]["EquipmentReservation"] & {
 };
 
 export type CrewMember = components["schemas"]["CrewMember"];
+
+export type Me = { data: { user: { id: string; name: string }; role: string; tier: number; capability_groups: string[]; scopes: string[]; sees_prices: boolean } };

@@ -8,6 +8,7 @@ import { copy } from "../copy";
 import { ConfirmAction, prepare, type Prepared } from "../lib/actions";
 import { readAllPages, StageraError, stageraGetAs } from "../lib/api";
 import { messageFor } from "./States";
+import { useShop } from "../lib/shop";
 
 type Page<T> = { data: T[]; pagination?: { next_cursor?: string | null; has_more?: boolean } };
 
@@ -18,6 +19,7 @@ export function AssignCrew({ slot, onAssigned }: { slot: Slot; onAssigned: () =>
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const shop = useShop();
 
   const start = () => {
     setOpen(true);
@@ -49,6 +51,8 @@ export function AssignCrew({ slot, onAssigned }: { slot: Slot; onAssigned: () =>
     setPrepared(null);
     setChoice("");
   };
+
+  if (shop.mode === "hosted") return null;
 
   if (!open) {
     return (

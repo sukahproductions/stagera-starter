@@ -3,10 +3,11 @@ import { copy } from "../copy";
 import { Link } from "../lib/router";
 import { routes } from "../routes";
 
-export function TopBar({ shopName, path, onSignOut }: { shopName: string; path: string; onSignOut: () => void }) {
+export function TopBar({ shopName, personName, role, path, onSignOut }: { shopName: string; personName?: string; role?: string; path: string; onSignOut: () => void }) {
   return (
     <header className="flex items-center gap-4 border-b border-neutral-200 bg-white px-4 py-2">
       <span className="font-semibold text-neutral-900">{shopName || copy.topBar.loadingName}</span>
+      {personName && <span className="text-sm text-neutral-500">{personName} ({role})</span>}
       <nav className="flex gap-3 text-sm">
         {routes
           .filter((route) => route.nav)

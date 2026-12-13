@@ -6,6 +6,7 @@ import { forgetSecret, log, registerSecret } from "./log";
 import { OAuthClient, OAuthError, type TokenSet } from "./oauth";
 import { challengeFor, createState, createVerifier } from "./pkce";
 import type { FileStore, StoredSession } from "./session-store";
+import type { SessionManager } from "./modes";
 
 /** Refresh when less than this much time is left on the access token. */
 export const REFRESH_MARGIN_MS = 60_000;
@@ -40,7 +41,7 @@ export const SIGN_IN_ERROR_CODES = [
 ] as const;
 export type SignInErrorCode = (typeof SIGN_IN_ERROR_CODES)[number];
 
-export class AuthManager {
+export class LocalSessionManager implements SessionManager {
   private session: StoredSession | null;
   private readonly pending = new Map<string, Pending>();
   private refreshing: Promise<StoredSession | null> | null = null;
@@ -89,7 +90,7 @@ export class AuthManager {
   }
 
   /** Returns the authorization URL to send the browser to. */
-  async startSignIn(): Promise<string> {
+  async startSignIn(_req: import("node:http").IncomingMessage, _res: import("node:http").ServerResponse): Promise<string> {
     const clientId = await this.clientId();
     const state = createState();
     const verifier = createVerifier();
@@ -104,7 +105,7 @@ export class AuthManager {
     });
   }
 
-  async completeSignIn(query: URLSearchParams): Promise<SignInResult> {
+  async completeSignIn(_req: import("node:http").IncomingMessage, _res: import("node:http").ServerResponse, query: URLSearchParams): Promise<SignInResult> {
     this.prunePending();
     const state = query.get("state") ?? "";
     const entry = state ? this.pending.get(state) : undefined;
@@ -144,20 +145,20 @@ export class AuthManager {
     this.store.writeSession(session);
   }
 
-  signedIn(): boolean {
+  signedIn(_req: import("node:http").IncomingMessage): boolean {
     return this.session !== null;
   }
 
-  expiresAt(): number | null {
+  expiresAt(_req: import("node:http").IncomingMessage): number | null {
     return this.session?.expiresAt ?? null;
   }
 
   /** True after RECONNECT_AFTER refreshes in a row that Stagera did not answer. */
-  reconnectSuggested(): boolean {
+  reconnectSuggested(_req: import("node:http").IncomingMessage): boolean {
     return this.refreshFailures >= RECONNECT_AFTER;
   }
 
-  signOut(): void {
+  signOut(_req?: import("node:http").IncomingMessage, _res?: import("node:http").ServerResponse): void {
     this.forget(this.session);
     this.session = null;
     this.refreshFailures = 0;
@@ -206,21 +207,22 @@ export class AuthManager {
    * Resolves null when signed out; rejects with RefreshUnavailableError when
    * Stagera did not answer.
    */
-  forceRefresh(): Promise<StoredSession | null> {
+  async forceRefresh(_req: import("node:http").IncomingMessage, _res: import("node:http").ServerResponse): Promise<void> {
     if (!this.refreshing) {
       this.refreshing = this.refresh().finally(() => {
         this.refreshing = null;
       });
     }
-    return this.refreshing;
+    await this.refreshing;
   }
 
   /** A usable access token, refreshed first if it is close to expiry. */
-  async accessToken(): Promise<string | null> {
+  async accessToken(_req: import("node:http").IncomingMessage, _res: import("node:http").ServerResponse): Promise<string | null> {
     if (this.refreshing) return (await this.refreshing)?.accessToken ?? null;
     const session = this.session;
     if (!session) return null;
     if (session.expiresAt - this.now() > REFRESH_MARGIN_MS) return session.accessToken;
-    return (await this.forceRefresh())?.accessToken ?? null;
+    await this.forceRefresh(_req, _res);
+    return this.session?.accessToken ?? null;
   }
 }

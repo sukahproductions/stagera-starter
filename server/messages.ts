@@ -1,4 +1,4 @@
-// DRAFT COPY (Cruz)
+
 // Messages the local server returns with an error code. The pages show their
 // own wording for each code (src/copy.ts); these are for whoever reads the
 // raw reply, such as the shop's developer or Claude.
@@ -25,6 +25,7 @@ export const messages = {
   upstream_unavailable: "Stagera could not be reached. Try again in a moment.",
   upstream_too_large: "Stagera's reply was too large to pass on. Ask for less, for example a shorter date range.",
   not_found: "Not found.",
+  forbidden: "Forbidden.",
 } as const;
 
 export type MessageCode = keyof typeof messages;

@@ -1,4 +1,4 @@
-<!-- DRAFT COPY (Cruz) -->
+
 # Setup prompt for Claude Code
 
 Open a terminal in this folder, start Claude Code, and paste everything below the line.

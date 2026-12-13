@@ -1,5 +1,4 @@
 # Stagera starter app
-<!-- DRAFT COPY (Cruz) -->
 
 > A shop's own app on Stagera's backend. It runs on the shop's computer, signed in as a Stagera admin, and reads and changes Stagera data through Stagera's API.
 

@@ -37,7 +37,7 @@ afterEach(() => {
 
 function renderWithShop(page: ReactElement) {
   return render(
-    <ShopProvider value={{ name: SHOP.name, timezone: SHOP.timezone, now: () => NOW }}>{page}</ShopProvider>,
+    <ShopProvider value={{ name: SHOP.name, timezone: SHOP.timezone, now: () => NOW, mode: "live" }}>{page}</ShopProvider>,
   );
 }
 
@@ -216,4 +216,10 @@ describe("Gear out", () => {
     renderWithShop(<GearOutPage />);
     expect(await screen.findByText(copy.states.errorTitle)).toBeTruthy();
   });
+});
+
+it("shows insufficient scope when 403 insufficient_scope is returned", async () => {
+  api = installFakeApi({ "GET /api/stagera/shift_role_slots": { status: 403, body: { error: { code: "insufficient_scope" } } } });
+  renderWithShop(<TodayPage />);
+  await waitFor(() => expect(document.body.textContent).toContain("Your role cannot see this."));
 });

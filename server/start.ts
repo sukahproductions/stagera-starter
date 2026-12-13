@@ -7,7 +7,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AuthManager } from "./auth";
+import { LocalSessionManager } from "./auth";
+import { HostedSessionManager } from "./modes/hosted";
+import type { SessionManager } from "./modes";
 import { loadActionNames, PreparedStore } from "./actions";
 import type { Duplex } from "node:stream";
 import { createHandler, hasLocalKeyCookie, hostAllowed, type PagesMode } from "./app";
@@ -25,7 +27,7 @@ export type RunningStarter = {
   /** The one-time link that signs a browser in to this app (printed once by main.ts). */
   loginUrl: string;
   apiBase: string;
-  auth: AuthManager;
+  auth: SessionManager;
   /** Writes the owner-only page that forwards a browser to loginUrl; returns its path. */
   writeOpenerFile: () => string;
   close: () => Promise<void>;
@@ -101,10 +103,10 @@ function staticPages(dist: string): (req: IncomingMessage, res: ServerResponse) 
 
 export async function startStarterServer(config: StarterConfig, options: StartOptions = {}): Promise<RunningStarter> {
   const now = options.now ?? Date.now;
-  const store = new FileStore(config.stateDir);
   const oauth = new OAuthClient(config, options.fetch ?? fetch);
   const prepared = new PreparedStore(now);
   const actionNames = loadActionNames(join(ROOT, "spec", "actions.json"));
+  const store = config.mode === "hosted" ? null : new FileStore(config.stateDir);
 
   let fallback: (req: IncomingMessage, res: ServerResponse) => void = notFound;
   let closeVite: (() => Promise<void>) | null = null;
@@ -115,22 +117,22 @@ export async function startStarterServer(config: StarterConfig, options: StartOp
   // with, so the server listens first and builds the URI from its real port.
   await new Promise<void>((resolveListen, reject) => {
     server.once("error", (err: NodeJS.ErrnoException) => reject(err.code === "EADDRINUSE" ? new PortInUseError(config.port) : err));
-    server.listen(config.port, LISTEN_HOST, () => resolveListen());
+    server.listen(config.port, config.mode === "hosted" ? "0.0.0.0" : LISTEN_HOST, () => resolveListen());
   });
   const bound = server.address() as AddressInfo;
   boundPort = bound.port;
-  const launchSecret = randomBytes(32).toString("base64url");
+    const launchSecret = randomBytes(32).toString("base64url");
   // From here on, any log line that would contain it is redacted.
   registerSecret(launchSecret);
-  const redirectUri = `http://127.0.0.1:${boundPort}/oauth/callback`;
-  const auth = new AuthManager(oauth, store, redirectUri, now);
+  const redirectUri = config.mode === "hosted" ? config.redirectUri! : `http://127.0.0.1:${boundPort}/oauth/callback`;
+  const auth = config.mode === "hosted" ? new HostedSessionManager(oauth, config, now) : new LocalSessionManager(oauth, store!, redirectUri, now);
   let devScriptHashes: string[] = [];
   // Forwarding pages for the browser (server/open-link.ts): a leftover from an
   // earlier run is removed now, a new one once the link is used, and all at close.
-  for (const name of store.list()) if (/^open-[0-9a-f]+\.html$/.test(name)) store.remove(name);
+  if (store) for (const name of store.list()) if (/^open-[0-9a-f]+\.html$/.test(name)) store.remove(name);
   const openers = new Set<string>();
   const removeOpeners = () => {
-    for (const name of openers) store.remove(name);
+    if (store) for (const name of openers) store.remove(name);
     openers.clear();
   };
 
@@ -187,6 +189,7 @@ export async function startStarterServer(config: StarterConfig, options: StartOp
     apiBase: config.apiBase,
     auth,
     writeOpenerFile: () => {
+      if (!store) return "";
       const opener = writeOpenerFile(store, `http://127.0.0.1:${boundPort}/?k=${launchSecret}`);
       openers.add(opener.name);
       return opener.path;
