@@ -12,7 +12,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { RefreshUnavailableError, type AuthManager } from "./auth";
+import { RefreshUnavailableError } from "./auth";
 import type { PreparedStore } from "./actions";
 import type { StarterConfig } from "./config";
 import { log } from "./log";
@@ -25,7 +25,7 @@ export type PagesMode = "dev" | "static" | "none";
 export type AppDeps = {
   config: StarterConfig;
   port: () => number;
-  auth: AuthManager;
+  auth: import("./modes").SessionManager;
   prepared: PreparedStore;
   actionNames: Set<string>;
   fetch: typeof fetch;
@@ -210,17 +210,18 @@ async function readLimited(response: Response, max: number): Promise<string> {
 }
 
 export function createHandler(deps: AppDeps): (req: IncomingMessage, res: ServerResponse) => void {
-  const allowedHosts = () => [`127.0.0.1:${deps.port()}`, `localhost:${deps.port()}`];
-  const allowedOrigins = () => allowedHosts().map((host) => `http://${host}`);
-  const hasLocalKey = (req: IncomingMessage) => hasLocalKeyCookie(req, deps.launchSecret);
+  const allowedHosts = () => deps.config.mode === "hosted" && deps.config.redirectUri ? [new URL(deps.config.redirectUri).host] : [`127.0.0.1:${deps.port()}`, `localhost:${deps.port()}`];
+  const allowedOrigins = () => deps.config.mode === "hosted" && deps.config.redirectUri ? [new URL(deps.config.redirectUri).origin] : allowedHosts().map((host) => `http://${host}`);
+  const hasLocalKey = (req: IncomingMessage) => deps.config.mode === "hosted" || hasLocalKeyCookie(req, deps.launchSecret);
   const actionEnabled = (name: string) => enabledActions(deps.config.actionsAllowlistPath).has(name);
 
   type Upstream = { status: number; body: unknown; headers: Record<string, string> };
   type CallInit = { method: "GET" | "POST"; body?: string; headers?: Record<string, string>; retryOn401: boolean; outcomeUnknownOnFailure?: boolean };
 
-  async function token(fresh: boolean): Promise<string> {
+  async function token(req: IncomingMessage, res: ServerResponse, fresh: boolean): Promise<string> {
     try {
-      const value = fresh ? (await deps.auth.forceRefresh())?.accessToken : await deps.auth.accessToken();
+      if (fresh) await deps.auth.forceRefresh(req, res);
+      const value = await deps.auth.accessToken(req, res);
       if (!value) throw new HttpError(401, "signed_out");
       return value;
     } catch (err) {
@@ -229,8 +230,8 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     }
   }
 
-  async function callUpstream(url: URL, init: CallInit): Promise<Upstream> {
-    let bearer = await token(false);
+  async function callUpstream(req: IncomingMessage, res: ServerResponse, url: URL, init: CallInit): Promise<Upstream> {
+    let bearer = await token(req, res, false);
     for (let attempt = 0; ; attempt += 1) {
       let response: Response;
       let text: string;
@@ -253,14 +254,14 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
           const peek = await readLimited(response.clone(), 65_536).catch(() => "");
           if (peek.includes("\"mcp_access_revoked\"")) {
             await response.body?.cancel();
-            deps.auth.signOut();
+            deps.auth.signOut(req, res);
             deps.prepared.clear();
             throw new HttpError(401, "signed_out");
           }
         }
         if (response.status === 401 && init.retryOn401 && attempt === 0) {
           await response.body?.cancel();
-          bearer = await token(true);
+          bearer = await token(req, res, true);
           continue;
         }
         text = await readLimited(response, deps.config.maxUpstreamBytes);
@@ -298,7 +299,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     } catch {
       throw new HttpError(400, "invalid_path");
     }
-    const upstream = await callUpstream(url, { method: "GET", retryOn401: true });
+    const upstream = await callUpstream(req, res, url, { method: "GET", retryOn401: true });
     send(res, upstream.status, upstream.body, upstream.headers);
   }
 
@@ -312,7 +313,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     if (typeof input !== "object" || input === null || Array.isArray(input)) throw new HttpError(400, "invalid_body");
     const payload = input as Record<string, unknown>;
     const url = upstreamUrl(deps.config.apiBase, actionPath(action, "prepare"), "");
-    const upstream = await callUpstream(url, { method: "POST", body: JSON.stringify(payload), retryOn401: true });
+    const upstream = await callUpstream(req, res, url, { method: "POST", body: JSON.stringify(payload), retryOn401: true });
     const data = (upstream.body as { data?: Record<string, unknown> } | null)?.data;
     const confirmation = data?.confirmation_token;
     if (upstream.status >= 300 || typeof confirmation !== "string") {
@@ -346,7 +347,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     const { change } = taken;
     if (!actionEnabled(change.action)) throw new HttpError(403, "action_not_enabled");
     const url = upstreamUrl(deps.config.apiBase, actionPath(change.action, "execute"), "");
-    const upstream = await callUpstream(url, {
+    const upstream = await callUpstream(req, res, url, {
       method: "POST",
       body: JSON.stringify(change.input),
       headers: { "X-Stagera-Confirmation": change.confirmationToken, "Idempotency-Key": change.idempotencyKey },
@@ -365,7 +366,8 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     const rawSearch = queryAt === -1 ? "" : rawUrl.slice(queryAt);
     const isApi = rawPath === "/api" || rawPath.startsWith("/api/");
 
-    if (!allowedHosts().includes(String(req.headers.host ?? ""))) {
+    const hostOk = deps.config.mode === "hosted" || allowedHosts().includes(String(req.headers.host ?? ""));
+    if (!hostOk) {
       sendError(res, 421, "wrong_host");
       return;
     }
@@ -373,7 +375,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     // The sign-in callback comes from Stagera's site and carries no cookie;
     // the state value, used once, is what ties it to this server.
     if (rawPath === "/oauth/callback" && req.method === "GET") {
-      const result = await deps.auth.completeSignIn(new URLSearchParams(rawSearch));
+      const result = await deps.auth.completeSignIn(req, res, new URLSearchParams(rawSearch));
       continueTo(res, result.ok ? "/" : `/?signin_error=${result.code}`);
       return;
     }
@@ -406,7 +408,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     if (rawPath === "/oauth/start" && req.method === "GET") {
       if (!sameSiteOk) throw new HttpError(403, "foreign_origin");
       try {
-        redirect(res, await deps.auth.startSignIn());
+        redirect(res, await deps.auth.startSignIn(req, res));
       } catch {
         log("sign_in_refused", { reason: "client_registration_failed" });
         redirect(res, "/?signin_error=client_registration_failed");
@@ -422,15 +424,15 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
 
       if (rawPath === "/api/session" && req.method === "GET") {
         send(res, 200, {
-          signedIn: deps.auth.signedIn(),
-          expiresAt: deps.auth.expiresAt(),
-          reconnect: deps.auth.reconnectSuggested(),
+          signedIn: deps.auth.signedIn(req),
+          expiresAt: deps.auth.expiresAt(req),
+          reconnect: deps.auth.reconnectSuggested(req),
           mode: deps.config.mode,
         });
         return;
       }
       if (rawPath === "/api/signout" && req.method === "POST") {
-        deps.auth.signOut();
+        deps.auth.signOut(req, res);
         deps.prepared.clear();
         send(res, 200, { signedIn: false });
         return;
@@ -440,10 +442,12 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
         return;
       }
       if (rawPath === "/api/actions/prepare" && req.method === "POST") {
+        if (deps.config.mode === "hosted") throw new HttpError(403, "forbidden");
         await handlePrepare(req, res);
         return;
       }
       if (rawPath === "/api/actions/execute" && req.method === "POST") {
+        if (deps.config.mode === "hosted") throw new HttpError(403, "forbidden");
         await handleExecute(req, res);
         return;
       }

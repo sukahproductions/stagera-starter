@@ -1,4 +1,4 @@
-// DRAFT COPY (Cruz)
+
 // Every word the pages show lives here, so it can be changed in one place.
 export const copy = {
   appTitle: "Shop app",
@@ -31,6 +31,7 @@ export const copy = {
     signed_out: "You are signed out of Stagera.",
     not_found: "We could not find that in Stagera.",
     forbidden: "Your Stagera login cannot see this.",
+    insufficient_scope: "Your role cannot see this.",
     mcp_permission_required: "This connection was not given permission for that. An admin can change it in Stagera.",
     mcp_action_permission_required: "This connection was not given permission to make that change. An admin can turn it on in Stagera.",
     rate_limited: "Too many requests. Wait a moment and try again.",

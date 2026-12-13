@@ -33,7 +33,10 @@ export type StarterConfig = {
   /** Largest Stagera reply the server will pass on. */
   maxUpstreamBytes: number;
   /** "fake" when running against the made-up Stagera (npm run dev:fake). */
-  mode: "live" | "fake";
+  mode: "live" | "fake" | "hosted";
+  sessionSecret?: string;
+  redirectUri?: string;
+  clientId?: string;
 };
 
 export const UPSTREAM_TIMEOUT_MS = 30_000;
@@ -98,5 +101,37 @@ export function testConfig(
     scopes: STAGERA_SCOPES,
     clientName: CLIENT_NAME,
     ...overrides,
+  };
+}
+
+export function hostedConfig(rootDir: string, env: {
+  STAGERA_CLIENT_ID?: string;
+  STAGERA_REDIRECT_URI?: string;
+  STAGERA_SESSION_SECRET?: string;
+  PUBLIC_ORIGIN?: string;
+  PORT?: string;
+} = process.env as NodeJS.ProcessEnv): StarterConfig {
+  if (!env.STAGERA_CLIENT_ID) throw new Error("STAGERA_CLIENT_ID is required for hosted mode");
+  if (!env.STAGERA_REDIRECT_URI) throw new Error("STAGERA_REDIRECT_URI is required for hosted mode");
+  if (!env.STAGERA_SESSION_SECRET || Buffer.from(env.STAGERA_SESSION_SECRET).length < 32) {
+    throw new Error("STAGERA_SESSION_SECRET is required and must be at least 32 bytes long");
+  }
+  const port = env.PORT ? Number(env.PORT) : DEFAULT_PORT;
+  if (!Number.isInteger(port)) throw new Error("PORT must be a number");
+  return {
+    port,
+    apiBase: STAGERA_API_BASE,
+    authServer: STAGERA_AUTH_SERVER,
+    resource: STAGERA_RESOURCE,
+    scopes: STAGERA_SCOPES,
+    clientName: CLIENT_NAME,
+    stateDir: stateDirFor(rootDir),
+    actionsAllowlistPath: resolve(rootDir, "stagera.actions.json"),
+    upstreamTimeoutMs: UPSTREAM_TIMEOUT_MS,
+    maxUpstreamBytes: MAX_UPSTREAM_BYTES,
+    mode: "hosted",
+    sessionSecret: env.STAGERA_SESSION_SECRET,
+    redirectUri: env.STAGERA_REDIRECT_URI,
+    clientId: env.STAGERA_CLIENT_ID,
   };
 }

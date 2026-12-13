@@ -8,7 +8,7 @@
 // default browser through an owner-only file (server/open-link.ts).
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parsePort, productionConfig } from "./config";
+import { parsePort, productionConfig, hostedConfig } from "./config";
 import { startFakeMode } from "./fake-mode";
 import { log, printLoginLink, say } from "./log";
 import { defaultSpawn, loginLinkPolicy, openOwnerLink } from "./open-link";
@@ -19,7 +19,8 @@ const dev = process.argv.includes("--dev");
 const fake = process.argv.includes("--fake");
 const openBrowser = dev && !process.argv.includes("--no-open");
 
-if (loginLinkPolicy({ fake, stdoutIsTTY: process.stdout.isTTY === true }) === "refuse") {
+const isHosted = process.env.STAGERA_MODE === "hosted" || !!process.env.STAGERA_CLIENT_ID;
+if (!isHosted && loginLinkPolicy({ fake, stdoutIsTTY: process.stdout.isTTY === true }) === "refuse") {
   say(
     [
       "",
@@ -34,7 +35,10 @@ if (loginLinkPolicy({ fake, stdoutIsTTY: process.stdout.isTTY === true }) === "r
 let app: RunningStarter;
 let stopFake: (() => Promise<void>) | null = null;
 try {
-  if (fake) {
+  if (isHosted) {
+    app = await startStarterServer(hostedConfig(root, process.env), { pages: dev ? "dev" : "static" });
+    say(`\n  Hosted mode: running on port ${app.port}.\n`);
+  } else if (fake) {
     // Made-up data never resolves the real state folder: fake mode keeps its
     // own temporary one, so nothing it does can touch a real sign-in.
     const running = await startFakeMode({ port: parsePort(process.env.STAGERA_STARTER_PORT), pages: dev ? "dev" : "static" });
@@ -51,8 +55,8 @@ try {
   process.exit(1);
 }
 log("ready", { url: app.url, mode: fake ? "fake" : dev ? "dev" : "start" });
-printLoginLink(app.loginUrl);
-if (openBrowser) {
+if (!isHosted) printLoginLink(app.loginUrl);
+if (!isHosted && openBrowser) {
   openOwnerLink(app, {
     platform: process.platform,
     spawn: defaultSpawn,

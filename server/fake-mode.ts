@@ -32,10 +32,10 @@ export async function startFakeMode(options: { port: number; pages: PagesMode })
     { pages: options.pages, distDir: join(ROOT, "dist") },
   );
   // Sign in to the fake through the same code path a real sign-in uses.
-  const authorize = await app.auth.startSignIn();
+  const authorize = await app.auth.startSignIn({} as import("node:http").IncomingMessage, {} as import("node:http").ServerResponse);
   const consent = await fetch(authorize, { redirect: "manual" });
   const callback = new URL(consent.headers.get("location") ?? "");
-  const result = await app.auth.completeSignIn(callback.searchParams);
+  const result = await app.auth.completeSignIn({} as import("node:http").IncomingMessage, {} as import("node:http").ServerResponse, callback.searchParams);
   if (!result.ok) throw new Error(`fake sign-in failed: ${result.code}`);
   return {
     app,

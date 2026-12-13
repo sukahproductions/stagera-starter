@@ -5,9 +5,10 @@ export type ShopInfo = {
   name: string;
   timezone: string;
   now: () => Date;
+  mode: string;
 };
 
-const ShopContext = createContext<ShopInfo>({ name: "", timezone: "UTC", now: () => new Date() });
+const ShopContext = createContext<ShopInfo>({ name: "", timezone: "UTC", now: () => new Date(), mode: "live" });
 
 export function ShopProvider({ value, children }: { value: ShopInfo; children: ReactNode }) {
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

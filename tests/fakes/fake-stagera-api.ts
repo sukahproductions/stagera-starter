@@ -25,6 +25,8 @@ export type FakeApiOptions = {
   executeDrop?: boolean;
   /** GET /huge answers with this many bytes. */
   hugeBytes?: number;
+  /** Delay the response */
+  delayMs?: number;
   /** Serve the made-up shop from fake-shop.ts for reads. */
   shop?: boolean;
   /** Every call answers 401 mcp_access_revoked, as after a revoke in Stagera. */
@@ -63,6 +65,7 @@ export async function startFakeStageraApi(
     void (async () => {
       const url = new URL(req.url ?? "/", "http://fake-api");
       const body = await readBody(req);
+      if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));
       requests.push({
         method: req.method ?? "",
         path: url.pathname,

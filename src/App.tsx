@@ -1,7 +1,7 @@
 // The app shell: checks the sign-in with the local server, loads the shop's
 // name and time zone, then shows the page for the current address.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AccountSettings } from "./api/shapes";
+import type { AccountSettings, Me } from "./api/shapes";
 import { SignIn } from "./components/SignIn";
 import { copy } from "./copy";
 import { ErrorState } from "./components/States";
@@ -21,7 +21,9 @@ export function App() {
   const [session, setSession] = useState<Session>("checking");
   const [sessionError, setSessionError] = useState<StageraError | null>(null);
   const [shop, setShop] = useState<{ name: string; timezone: string } | null>(null);
+  const [me, setMe] = useState<Me["data"] | null>(null);
   const [fake, setFake] = useState(false);
+  const [mode, setMode] = useState("live");
   const path = usePath();
   const signInError = useMemo(() => new URLSearchParams(window.location.search).get("signin_error"), []);
 
@@ -32,6 +34,7 @@ export function App() {
         (body) => {
           const reply = body as { signedIn?: boolean; mode?: string };
           setFake(reply.mode === "fake");
+          if (reply.mode) setMode(reply.mode);
           setSession(reply.signedIn === true ? "signed_in" : "signed_out");
         },
         (err: unknown) => setSessionError(err instanceof StageraError ? err : new StageraError(0, "network", "network")),
@@ -56,19 +59,21 @@ export function App() {
         if (live) setShop({ name: "", timezone: browserZone() });
       },
     );
+    stageraGetAs<Me>("/me" as never).then((res) => { if (live) setMe(res.data); }).catch(() => {});
     return () => {
       live = false;
     };
   }, [session]);
 
   const shopInfo = useMemo<ShopInfo | null>(
-    () => (shop ? { name: shop.name, timezone: shop.timezone, now: () => new Date() } : null),
-    [shop],
+    () => (shop ? { name: shop.name, timezone: shop.timezone, now: () => new Date(), mode } : null),
+    [shop, mode],
   );
 
   const signOut = () => {
     void starterFetch("/api/signout", { method: "POST" }).finally(() => {
       setShop(null);
+      setMe(null);
       setSession("signed_out");
       navigate("/");
     });
@@ -100,7 +105,7 @@ export function App() {
           {copy.fakeBanner}
         </p>
       )}
-      <TopBar shopName={shop?.name ?? ""} path={path} onSignOut={signOut} />
+      <TopBar shopName={shop?.name ?? ""} personName={me?.user?.name} role={me?.role} path={path} onSignOut={signOut} />
       <main className="mx-auto max-w-3xl">
         {shopInfo ? <ShopProvider value={shopInfo}>{page ?? <ErrorState error={new StageraError(404, "not_found", "not_found")} />}</ShopProvider> : null}
       </main>

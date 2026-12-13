@@ -92,7 +92,7 @@ describe("execute and size limits", () => {
   });
 
   it("gives up on a slow upstream after the time cap", async () => {
-    h = await startHarness({ api: { executeDrop: false }, config: { upstreamTimeoutMs: 1 } });
+    h = await startHarness({ api: { delayMs: 50 }, config: { upstreamTimeoutMs: 1 } });
     await h.signIn();
     const res = await h.fetchApp("/api/stagera/account_settings");
     expect([502, 504]).toContain(res.status);
