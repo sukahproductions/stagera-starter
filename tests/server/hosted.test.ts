@@ -52,44 +52,128 @@ describe("HostedSessionManager", () => {
   });
 
   it("handles valid cookie session id round trip", async () => {
-    let cookieVal = "";
-    const res = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie") cookieVal = v; } } as unknown as ServerResponse;
-    const req = {} as unknown as IncomingMessage;
-    const authUrl = await manager.startSignIn(req, res);
+    let stateCookieVal = "";
+    const res1 = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie") stateCookieVal = v; } } as unknown as ServerResponse;
+    const req1 = {} as unknown as IncomingMessage;
+    const authUrl = await manager.startSignIn(req1, res1);
     
     const consent = await fetch(authUrl, { redirect: "manual" });
     const callback = new URL(consent.headers.get("location") ?? "");
     
-    const result = await manager.completeSignIn(req, res, callback.searchParams);
+    const rawStateCookie = stateCookieVal.split(";")[0]!.split("=")[1];
+    const req2 = { headers: { cookie: `STAGERA_OAUTH_STATE=${rawStateCookie}` } } as unknown as IncomingMessage;
+    let cookieVal = "";
+    const res2 = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie" && v.startsWith("STAGERA_SESSION=")) cookieVal = v; } } as unknown as ServerResponse;
+
+    const result = await manager.completeSignIn(req2, res2, callback.searchParams);
     expect(result.ok).toBe(true);
     expect(cookieVal).toContain("STAGERA_SESSION=");
     
     const rawCookie = cookieVal.split(";")[0]!.split("=")[1];
-    const req2 = { headers: { cookie: `STAGERA_SESSION=${rawCookie}` } } as unknown as IncomingMessage;
-    expect(manager.signedIn(req2)).toBe(true);
+    const req3 = { headers: { cookie: `STAGERA_SESSION=${rawCookie}` } } as unknown as IncomingMessage;
+    expect(manager.signedIn(req3)).toBe(true);
   });
 
   it("rejects tampered cookies", async () => {
-    let cookieVal = "";
-    const res = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie") cookieVal = v; } } as unknown as ServerResponse;
-    const req = {} as unknown as IncomingMessage;
-    const authUrl = await manager.startSignIn(req, res);
+    let stateCookieVal = "";
+    const res1 = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie") stateCookieVal = v; } } as unknown as ServerResponse;
+    const req1 = {} as unknown as IncomingMessage;
+    const authUrl = await manager.startSignIn(req1, res1);
     const consent = await fetch(authUrl, { redirect: "manual" });
     const callback = new URL(consent.headers.get("location") ?? "");
     
-    await manager.completeSignIn(req, res, callback.searchParams);
+    const rawStateCookie = stateCookieVal.split(";")[0]!.split("=")[1];
+    const req2 = { headers: { cookie: `STAGERA_OAUTH_STATE=${rawStateCookie}` } } as unknown as IncomingMessage;
+    let cookieVal = "";
+    const res2 = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie" && v.startsWith("STAGERA_SESSION=")) cookieVal = v; } } as unknown as ServerResponse;
+    
+    await manager.completeSignIn(req2, res2, callback.searchParams);
     
     const rawCookie = cookieVal.split(";")[0]!.split("=")[1];
-    const req2 = { headers: { cookie: `STAGERA_SESSION=${rawCookie}TAMPERED` } } as unknown as IncomingMessage;
-    expect(manager.signedIn(req2)).toBe(false);
+    const req3 = { headers: { cookie: `STAGERA_SESSION=${rawCookie}TAMPERED` } } as unknown as IncomingMessage;
+    expect(manager.signedIn(req3)).toBe(false);
   });
 
   it("rejects state mismatch on callback", async () => {
     const res = { setHeader: () => {} } as unknown as ServerResponse;
     const req = {} as unknown as IncomingMessage;
-    const result = await manager.completeSignIn(req, res, new URLSearchParams({ state: "wrong_state", code: "fake_code" }));
-    expect(result.ok).toBe(false);
-    expect((result as unknown as { code: string }).code).toBe("state_mismatch");
+    const authUrl = await manager.startSignIn(req, res);
+    const consent = await fetch(authUrl, { redirect: "manual" });
+    const callback = new URL(consent.headers.get("location") ?? "");
+    
+    // 1. Missing cookie
+    const result1 = await manager.completeSignIn({ headers: {} } as unknown as IncomingMessage, res, callback.searchParams);
+    expect(result1.ok).toBe(false);
+    expect((result1 as unknown as { code: string }).code).toBe("state_mismatch");
+
+    // 2. Wrong cookie
+    const result2 = await manager.completeSignIn({ headers: { cookie: "STAGERA_OAUTH_STATE=wrong" } } as unknown as IncomingMessage, res, callback.searchParams);
+    expect(result2.ok).toBe(false);
+    expect((result2 as unknown as { code: string }).code).toBe("state_mismatch");
+  });
+
+  it("consumes state once (no replay)", async () => {
+    let stateCookieVal = "";
+    const res = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie") stateCookieVal = v; } } as unknown as ServerResponse;
+    const req = {} as unknown as IncomingMessage;
+    const authUrl = await manager.startSignIn(req, res);
+    const consent = await fetch(authUrl, { redirect: "manual" });
+    const callback = new URL(consent.headers.get("location") ?? "");
+    
+    const rawStateCookie = stateCookieVal.split(";")[0]!.split("=")[1];
+    const req2 = { headers: { cookie: `STAGERA_OAUTH_STATE=${rawStateCookie}` } } as unknown as IncomingMessage;
+    
+    // First time succeeds
+    const result1 = await manager.completeSignIn(req2, res, callback.searchParams);
+    expect(result1.ok).toBe(true);
+    
+    // Second time fails
+    const result2 = await manager.completeSignIn(req2, res, callback.searchParams);
+    expect(result2.ok).toBe(false);
+    expect((result2 as unknown as { code: string }).code).toBe("state_mismatch");
+  });
+
+  it("prunes expired sessions", async () => {
+    let currentTime = 1000;
+    const timeManager = new HostedSessionManager(oauth, (manager as unknown as { config: import("../../server/config").StarterConfig }).config, () => currentTime);
+    
+    let stateCookieVal = "";
+    const res1 = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie") stateCookieVal = v; } } as unknown as ServerResponse;
+    const req1 = {} as unknown as IncomingMessage;
+    const authUrl = await timeManager.startSignIn(req1, res1);
+    const consent = await fetch(authUrl, { redirect: "manual" });
+    const callback = new URL(consent.headers.get("location") ?? "");
+    
+    const rawStateCookie = stateCookieVal.split(";")[0]!.split("=")[1];
+    const req2 = { headers: { cookie: `STAGERA_OAUTH_STATE=${rawStateCookie}` } } as unknown as IncomingMessage;
+    let sessionCookieVal = "";
+    const res2 = { setHeader: (k: string, v: string) => { if (k === "Set-Cookie" && v.startsWith("STAGERA_SESSION=")) sessionCookieVal = v; } } as unknown as ServerResponse;
+    
+    await timeManager.completeSignIn(req2, res2, callback.searchParams);
+    
+    const rawSessionCookie = sessionCookieVal.split(";")[0]!.split("=")[1];
+    const req3 = { headers: { cookie: `STAGERA_SESSION=${rawSessionCookie}` } } as unknown as IncomingMessage;
+    
+    expect(timeManager.signedIn(req3)).toBe(true);
+
+    // Idle timeout (12 hours)
+    currentTime += 13 * 60 * 60 * 1000;
+    expect(timeManager.signedIn(req3)).toBe(false); 
+  });
+
+  it("enforces max sessions cap", async () => {
+    const timeManager = new HostedSessionManager(oauth, (manager as unknown as { config: import("../../server/config").StarterConfig }).config, () => Date.now());
+    for (let i = 0; i < 10001; i++) {
+       (timeManager as unknown as { store: Map<string, unknown> }).store.set(`id${i}`, {
+         session: { clientId: "c", accessToken: "a", expiresAt: 0 },
+         refreshFailures: 0,
+         createdAt: i,
+         lastAccessed: i
+       });
+    }
+    (timeManager as unknown as { enforceMaxSize: () => void }).enforceMaxSize();
+    expect((timeManager as unknown as { store: Map<string, unknown> }).store.size).toBeLessThanOrEqual(10000);
+    expect((timeManager as unknown as { store: Map<string, unknown> }).store.has("id0")).toBe(false);
   });
 });
 

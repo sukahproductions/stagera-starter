@@ -9,9 +9,16 @@ import type { StarterConfig } from "../config";
 import { RefreshUnavailableError, refreshIsFinal, type SignInResult, type SignInErrorCode } from "../auth";
 
 const HOSTED_COOKIE = "STAGERA_SESSION";
+const HOSTED_STATE_COOKIE = "STAGERA_OAUTH_STATE";
+
 export const PENDING_TTL_MS = 10 * 60_000;
 export const REFRESH_MARGIN_MS = 60_000;
 export const RECONNECT_AFTER = 3;
+
+export const IDLE_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+export const ABSOLUTE_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000;
+export const MAX_SESSIONS = 10000;
+export const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 function sign(id: string, secret: string): string {
   const sig = createHmac("sha256", secret).update(id).digest("base64url");
@@ -40,13 +47,21 @@ function parseCookies(req: IncomingMessage): Record<string, string> {
   return result;
 }
 
+interface SessionData {
+  session: StoredSession;
+  refreshFailures: number;
+  createdAt: number;
+  lastAccessed: number;
+}
+
 export class HostedSessionManager implements SessionManager {
-  private readonly store = new Map<string, { session: StoredSession; refreshFailures: number }>();
+  private readonly store = new Map<string, SessionData>();
   private readonly pending = new Map<string, { verifier: string; createdAt: number }>();
   private readonly secret: string;
   private readonly clientId: string;
   private readonly redirectUri: string;
   private refreshing = new Map<string, Promise<StoredSession | null>>();
+  private readonly sweepTimer: NodeJS.Timeout;
 
   constructor(
     private readonly oauth: OAuthClient,
@@ -59,13 +74,29 @@ export class HostedSessionManager implements SessionManager {
     this.secret = config.sessionSecret;
     this.clientId = config.clientId;
     this.redirectUri = config.redirectUri;
+    
+    this.sweepTimer = setInterval(() => this.prune(), SWEEP_INTERVAL_MS);
+    this.sweepTimer.unref();
   }
 
   private getSessionId(req: IncomingMessage): string | null {
     const cookies = parseCookies(req);
     const value = cookies[HOSTED_COOKIE];
     if (!value) return null;
-    return verify(value, this.secret);
+    const id = verify(value, this.secret);
+    if (!id) return null;
+    
+    const data = this.store.get(id);
+    if (!data) return null;
+    
+    const n = this.now();
+    if (n - data.createdAt > ABSOLUTE_TIMEOUT_MS || n - data.lastAccessed > IDLE_TIMEOUT_MS) {
+      this.store.delete(id);
+      return null;
+    }
+    
+    data.lastAccessed = n;
+    return id;
   }
 
   private setSessionCookie(res: ServerResponse, id: string): void {
@@ -79,6 +110,17 @@ export class HostedSessionManager implements SessionManager {
     res.setHeader("Set-Cookie", `${HOSTED_COOKIE}=; HttpOnly; ${secure} SameSite=Lax; Path=/; Max-Age=0`);
   }
 
+  private setStateCookie(res: ServerResponse, state: string): void {
+    const value = sign(state, this.secret);
+    const secure = this.config.redirectUri?.startsWith("https://") ? "Secure;" : "";
+    res.setHeader("Set-Cookie", `${HOSTED_STATE_COOKIE}=${value}; HttpOnly; ${secure} SameSite=Lax; Path=/; Max-Age=600`);
+  }
+
+  private clearStateCookie(res: ServerResponse): void {
+    const secure = this.config.redirectUri?.startsWith("https://") ? "Secure;" : "";
+    res.setHeader("Set-Cookie", `${HOSTED_STATE_COOKIE}=; HttpOnly; ${secure} SameSite=Lax; Path=/; Max-Age=0`);
+  }
+
   private prunePending(): void {
     const now = this.now();
     for (const [state, entry] of this.pending) {
@@ -86,10 +128,35 @@ export class HostedSessionManager implements SessionManager {
     }
   }
 
-  async startSignIn(_req: IncomingMessage, _res: ServerResponse): Promise<string> {
+  prune(): void {
+    this.prunePending();
+    const now = this.now();
+    for (const [id, data] of this.store) {
+      if (now - data.createdAt > ABSOLUTE_TIMEOUT_MS || now - data.lastAccessed > IDLE_TIMEOUT_MS) {
+        this.store.delete(id);
+      }
+    }
+  }
+
+  private enforceMaxSize(): void {
+    if (this.store.size >= MAX_SESSIONS) {
+      let oldestId: string | null = null;
+      let oldestTime = Infinity;
+      for (const [id, data] of this.store) {
+        if (data.lastAccessed < oldestTime) {
+          oldestTime = data.lastAccessed;
+          oldestId = id;
+        }
+      }
+      if (oldestId) this.store.delete(oldestId);
+    }
+  }
+
+  async startSignIn(_req: IncomingMessage, res: ServerResponse): Promise<string> {
     const state = createState();
     const verifier = createVerifier();
     this.pending.set(state, { verifier, createdAt: this.now() });
+    this.setStateCookie(res, state);
     this.prunePending();
     log("sign_in_started");
     return this.oauth.authorizationUrl({
@@ -100,15 +167,37 @@ export class HostedSessionManager implements SessionManager {
     });
   }
 
-  async completeSignIn(_req: IncomingMessage, res: ServerResponse, query: URLSearchParams): Promise<SignInResult> {
+  async completeSignIn(req: IncomingMessage, res: ServerResponse, query: URLSearchParams): Promise<SignInResult> {
     this.prunePending();
+    
+    const cookies = parseCookies(req);
+    const stateCookie = cookies[HOSTED_STATE_COOKIE];
+    let expectedState: string | null = null;
+    if (stateCookie) {
+      expectedState = verify(stateCookie, this.secret);
+    }
+    
+    // Clear state cookie regardless of outcome to prevent reuse
+    if (stateCookie) {
+      this.clearStateCookie(res);
+    }
+
     const state = query.get("state") ?? "";
-    const entry = state ? this.pending.get(state) : undefined;
-    if (!entry) {
+    
+    if (!expectedState || state !== expectedState) {
       log("sign_in_refused", { reason: "state_mismatch" });
       return { ok: false, code: "state_mismatch" };
     }
+
+    const entry = state ? this.pending.get(state) : undefined;
+    if (!entry) {
+      log("sign_in_refused", { reason: "state_mismatch" }); // Pending expired or invalid
+      return { ok: false, code: "state_mismatch" };
+    }
+    
+    // Consume the pending entry once
     this.pending.delete(state);
+    
     const error = query.get("error");
     if (error) {
       const code: SignInErrorCode = error === "access_denied" ? "access_denied" : "authorization_failed";
@@ -129,10 +218,16 @@ export class HostedSessionManager implements SessionManager {
       return { ok: false, code: "token_exchange_failed" };
     }
     
+    this.prune();
+    this.enforceMaxSize();
+    
     const id = randomBytes(16).toString("hex");
+    const now = this.now();
     this.store.set(id, {
       session: { clientId: this.clientId, ...tokens },
-      refreshFailures: 0
+      refreshFailures: 0,
+      createdAt: now,
+      lastAccessed: now
     });
     this.setSessionCookie(res, id);
     log("signed_in", { expires_in_s: Math.round((tokens.expiresAt - this.now()) / 1000) });
@@ -182,7 +277,7 @@ export class HostedSessionManager implements SessionManager {
         ...tokens,
         refreshToken: tokens.refreshToken ?? current.refreshToken,
       };
-      this.store.set(id, { session: next, refreshFailures: 0 });
+      this.store.set(id, { session: next, refreshFailures: 0, createdAt: data.createdAt, lastAccessed: this.now() });
       log("token_refreshed");
       return next;
     } catch (err) {

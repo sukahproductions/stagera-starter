@@ -30,7 +30,7 @@ Host the app for your whole crew. Hosted mode is **read-only** (actions are bloc
      - `STAGERA_SESSION_SECRET=a_secure_random_string_at_least_32_bytes_long`
      - `PORT=8080` (or whatever your host requires)
 
-   *(Note: The built-in session store is in-memory. If deploying to a serverless platform like Vercel, you will need to implement a persistent session store behind the `SessionManager` interface.)*
+   *(Note: The built-in session store is in-memory. If deploying to a serverless platform like Vercel, you will need to implement a persistent session store behind the `SessionManager` interface. The built-in memory store enforces a maximum of 10,000 active sessions, expires sessions idle for 12 hours, and forces a re-login every 7 days.)*
 
 3. **Build and start:**
    - `npm run build`
