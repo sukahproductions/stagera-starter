@@ -4,6 +4,8 @@ Start with `npm ci` and `npm run dev:fake`. Use the printed link. Open a job and
 
 ## Set the brand and choose work areas
 
+The tab title and inline SVG icon live in [index.html](../index.html). Change the matching logo in [TopBar](../src/components/TopBar.tsx) if you use your own mark.
+
 Edit the exported `starter` object in [src/starter.ts](../src/starter.ts). Set `brand` for the label beside the logo and choose an `accent` color that stays legible on white. Set `shopName` and an IANA `timezone` such as `America/Chicago` to override the defaults. This is useful when hosted users cannot read account settings. Never put private values in a browser file.
 
 ```ts

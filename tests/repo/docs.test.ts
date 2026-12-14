@@ -1,6 +1,6 @@
 // The docs say what the code does.
 // Sabotage for this group: put back "Node 20.19" in README.md. "names one Node
-// version everywhere" goes red.
+// version range everywhere" goes red.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,14 +9,32 @@ const root = resolve(__dirname, "../..");
 const read = (f: string) => readFileSync(resolve(root, f), "utf8");
 
 describe("docs", () => {
-  it("names one Node version everywhere", () => {
+  it("names one Node version range everywhere", () => {
+    const supported = "^22.22.2 || ^24.15.0 || >=26.0.0";
     const pkg = JSON.parse(read("package.json")) as { engines: { node: string } };
-    expect(pkg.engines.node).toBe(">=22.12.0");
+    const lock = JSON.parse(read("package-lock.json")) as { packages: { "": { engines: { node: string } } } };
+    expect(pkg.engines.node).toBe(supported);
+    expect(lock.packages[""].engines.node).toBe(supported);
+    expect(read(".nvmrc").trim()).toBe("24.15.0");
     for (const f of ["README.md", "PROMPT.md", "CLAUDE.md"]) {
-      expect(read(f), f).not.toMatch(/20\.19/);
+      const doc = read(f);
+      expect(doc, f).not.toMatch(/20\.19|22\.12/);
+      expect(doc, f).toContain(supported);
+      expect(doc, f).toContain("npm ci");
+      expect(doc, f).toContain("npm run dev:fake");
+      expect(doc.indexOf("npm run dev:fake"), f).toBeLessThan(doc.indexOf("npm run dev`"));
     }
-    expect(read("README.md")).toContain("22.12");
-    expect(read("PROMPT.md")).toContain("22.12");
+  });
+
+  it("documents extension points, sample changes and hosted limits", () => {
+    const readme = read("README.md");
+    for (const term of ["src/starter.ts", "src/extensions.tsx", "docs/customize.md", "GET /me",
+      "one long-lived Node process", "crew.assign", "equipment.update", "quote.create", "event.create"]) {
+      expect(readme).toContain(term);
+    }
+    expect(read("docs/customize.md")).toContain("Add a page in five steps");
+    expect(read("llms.txt")).toContain("docs/customize.md");
+    expect(read("docs/ai-context.md")).toContain("Hosted mode is read-only");
   });
 
   it("tells the truth about the confirm step and the allowlist", () => {
