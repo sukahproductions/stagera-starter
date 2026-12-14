@@ -16,13 +16,13 @@ import { createHandler, hasLocalKeyCookie, hostAllowed, type PagesMode } from ".
 import { writeOpenerFile } from "./open-link";
 import type { StarterConfig } from "./config";
 import { OAuthClient } from "./oauth";
-import { registerSecret } from "./log";
+import { forgetSecret, registerSecret } from "./log";
 import { FileStore } from "./session-store";
 
 export type RunningStarter = {
   url: string;
   port: number;
-  /** The address the server listens on: always 127.0.0.1. */
+  /** Only built pages in hosted mode use a public listener. */
   address: string;
   /** The one-time link that signs a browser in to this app (printed once by main.ts). */
   loginUrl: string;
@@ -36,6 +36,8 @@ export type RunningStarter = {
 export type StartOptions = {
   now?: () => number;
   fetch?: typeof fetch;
+  /** Replace the built-in single-process session manager when hosting. */
+  hostedSessions?: (oauth: OAuthClient, config: StarterConfig, now: () => number) => SessionManager;
   /** "dev" mounts Vite, "static" serves dist/, "none" serves no pages. */
   pages?: PagesMode;
   /** Where the built pages are (start mode). Defaults to dist/. */
@@ -117,15 +119,17 @@ export async function startStarterServer(config: StarterConfig, options: StartOp
   // with, so the server listens first and builds the URI from its real port.
   await new Promise<void>((resolveListen, reject) => {
     server.once("error", (err: NodeJS.ErrnoException) => reject(err.code === "EADDRINUSE" ? new PortInUseError(config.port) : err));
-    server.listen(config.port, config.mode === "hosted" ? "0.0.0.0" : LISTEN_HOST, () => resolveListen());
+    const publicHost = config.mode === "hosted" && options.pages === "static";
+    server.listen(config.port, publicHost ? "0.0.0.0" : LISTEN_HOST, () => resolveListen());
   });
   const bound = server.address() as AddressInfo;
   boundPort = bound.port;
-    const launchSecret = randomBytes(32).toString("base64url");
+  const launchSecret = randomBytes(32).toString("base64url");
   // From here on, any log line that would contain it is redacted.
   registerSecret(launchSecret);
-  const redirectUri = config.mode === "hosted" ? config.redirectUri! : `http://127.0.0.1:${boundPort}/oauth/callback`;
-  const auth = config.mode === "hosted" ? new HostedSessionManager(oauth, config, now) : new LocalSessionManager(oauth, store!, redirectUri, now);
+  const auth = store
+    ? new LocalSessionManager(oauth, store, `http://127.0.0.1:${boundPort}/oauth/callback`, now)
+    : options.hostedSessions?.(oauth, config, now) ?? new HostedSessionManager(oauth, config, now);
   let devScriptHashes: string[] = [];
   // Forwarding pages for the browser (server/open-link.ts): a leftover from an
   // earlier run is removed now, a new one once the link is used, and all at close.
@@ -154,7 +158,7 @@ export async function startStarterServer(config: StarterConfig, options: StartOp
     const viteUpgrades = server.listeners("upgrade") as ((...args: unknown[]) => void)[];
     server.removeAllListeners("upgrade");
     server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-      if (!hostAllowed(req, boundPort) || !hasLocalKeyCookie(req, launchSecret)) {
+      if (!hostAllowed(req, boundPort) || (config.mode !== "hosted" && !hasLocalKeyCookie(req, launchSecret))) {
         socket.destroy();
         return;
       }
@@ -195,6 +199,9 @@ export async function startStarterServer(config: StarterConfig, options: StartOp
       return opener.path;
     },
     close: async () => {
+      auth.close();
+      prepared.clear();
+      forgetSecret(launchSecret);
       removeOpeners();
       if (closeVite) await closeVite();
       await new Promise<void>((done) => {

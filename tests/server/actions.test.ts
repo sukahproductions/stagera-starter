@@ -97,6 +97,21 @@ describe("prepare and execute", () => {
 // (actionEnabled returns true). "refuses an action that is not on the
 // allowlist" and "checks the allowlist again at execute" go red.
 describe("the action allowlist", () => {
+  it("advertises only enabled catalog entries and follows changes to the file", async () => {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(h.allowlistPath, JSON.stringify(["crew.assign", "unknown.name", "crew.assign"]));
+    expect(await (await h.fetchApp("/api/session")).json()).toMatchObject({ enabledActions: ["crew.assign"] });
+    writeFileSync(h.allowlistPath, "{");
+    expect(await (await h.fetchApp("/api/session")).json()).toMatchObject({ enabledActions: [] });
+  });
+
+  it("invalidates pending confirmations when the local account is replaced", async () => {
+    const { body } = await prepare();
+    await h.signIn();
+    expect((await execute({ prepared_id: body.prepared_id })).status).toBe(409);
+    expect(h.api.executed).toHaveLength(0);
+  });
+
   it("ships with only crew.assign enabled", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");

@@ -25,8 +25,9 @@ export class PreparedStore {
 
   constructor(private readonly now: () => number) {}
 
-  add(input: Omit<PreparedChange, "id" | "idempotencyKey" | "expiresAt"> & { upstreamExpiresAt: number | null }): PreparedChange {
+  add(input: Omit<PreparedChange, "id" | "idempotencyKey" | "expiresAt"> & { upstreamExpiresAt: number }): PreparedChange | null {
     this.prune();
+    if (input.upstreamExpiresAt <= this.now()) return null;
     const cap = this.now() + CONFIRMATION_WINDOW_MS;
     const change: PreparedChange = {
       id: randomBytes(18).toString("base64url"),
@@ -34,7 +35,7 @@ export class PreparedStore {
       input: input.input,
       confirmationToken: input.confirmationToken,
       idempotencyKey: randomUUID(),
-      expiresAt: input.upstreamExpiresAt === null ? cap : Math.min(cap, input.upstreamExpiresAt),
+      expiresAt: Math.min(cap, input.upstreamExpiresAt),
     };
     this.items.set(change.id, change);
     return change;
@@ -45,7 +46,7 @@ export class PreparedStore {
     const change = this.items.get(id);
     if (!change) return { ok: false, code: "not_prepared" };
     this.items.delete(id);
-    if (this.now() > change.expiresAt) return { ok: false, code: "prepare_expired" };
+    if (this.now() >= change.expiresAt) return { ok: false, code: "prepare_expired" };
     return { ok: true, change };
   }
 
