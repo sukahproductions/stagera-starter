@@ -101,11 +101,16 @@ function slot(slotId: string, event: string, day: string, role: string, quantity
 export function createShop(now: Date = new Date()) {
   const today = todayInZone(now);
   const tomorrow = plus(today, 1);
-  const clients = ["Riverside Arts Foundation", "Winter Market Association"].map((name, index) => ({
+  const organizations = [
+    { name: "Riverside Arts Foundation", contact: "Alex Park" },
+    { name: "Winter Market Association", contact: "Blair Green" },
+    { name: "Harbor Business Council", contact: "Cameron Hill" },
+  ];
+  const clients = organizations.map(({ name }, index) => ({
     id: id(0xd001 + index), name, is_organization: true, email: "office" + index + "@example.com", phone: "312-555-010" + index,
   }));
-  const contacts = clients.map((client, index) => ({
-    id: id(0xd101 + index), client_id: client.id, name: index === 0 ? "Alex Park" : "Blair Green",
+  const contacts = organizations.map(({ contact }, index) => ({
+    id: id(0xd101 + index), client_id: id(0xd001 + index), name: contact,
     email: "events" + index + "@example.com", phone: "312-555-011" + index, title: "Producer", is_primary: true,
   }));
   const crew = [{ id: FAKE_CREW, first_name: "Jordan", last_name: "Example", is_active: true }];
@@ -138,11 +143,16 @@ export function createShop(now: Date = new Date()) {
   const market = makeEvent({
     name: "Winter Market", venue: "Town Hall", client_id: id(0xd002), start_date: plus(today, 2), end_date: plus(today, 4),
   }, 1043, FAKE_EVENT_TOMORROW, starters([8, 2, 0, 0, 1], 3));
+  const conference = makeEvent({
+    name: "Harbor Conference", venue: "Harbor Center", client_id: id(0xd003), start_date: plus(today, -1), end_date: tomorrow,
+  }, 1044, id(0xe003));
   gala.venue_address = "9 Riverside Drive";
   gala.notes = "Use the north loading dock.";
   market.venue_address = "200 Market Street";
   market.notes = "Prep lighting the day before load-in.";
-  const events = [gala, market];
+  conference.venue_address = "24 Harbor Avenue";
+  conference.notes = "Return the equipment after the closing session.";
+  const events = [gala, market, conference];
 
   // Confirmed bookings are separate from the draft lines. In particular,
   // eight requested microphones exceed the six left for the gala.
@@ -152,15 +162,22 @@ export function createShop(now: Date = new Date()) {
     equipment: item, event: { id: event.id, name: event.name, venue: event.venue },
   }));
   const reservations = [
-    ...bookings(gala, [6, 2, 1, 12, 2, 1], "checked_out"),
+    ...bookings(conference, [6, 2, 1, 12, 2, 1], "checked_out"),
     ...bookings(market, [2, 7, 2, 24, 1, 4], "confirmed"),
   ];
   const pickLists = events.map((event) => {
     const listId = randomUUID();
-    const rows = reservations.filter((row) => row.event_id === event.id);
-    const loaded = event.id === gala.id;
+    // Riverside's proposed pull is a planning document. Nothing has been
+    // reserved or loaded for that job. Only the conference is checked out.
+    const proposed = event.id === gala.id;
+    const loaded = event.id === conference.id;
+    const rows = proposed ? equipment.flatMap((item) => {
+      const line = event.starter_lines.find((entry) => entry.equipment_id === item.id);
+      return line ? [{ equipment_id: item.id, equipment: item, quantity: line.quantity }] : [];
+    }) : reservations.filter((row) => row.event_id === event.id);
     return {
-      id: listId, event_id: event.id, name: event.name + " pull", status: loaded ? "checked_out" : "generated",
+      id: listId, event_id: event.id, name: event.name + (proposed ? " draft pull" : " pull"),
+      status: proposed ? "draft" : loaded ? "checked_out" : "generated",
       items: rows.map((row) => ({
         id: randomUUID(), pick_list_id: listId, equipment_id: row.equipment_id, equipment: row.equipment,
         quantity: row.quantity, picked_quantity: loaded ? row.quantity : 0, loaded_quantity: loaded ? row.quantity : 0,

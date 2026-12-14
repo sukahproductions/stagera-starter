@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { startFakeMode, type FakeMode } from "../../server/fake-mode";
 import { FAKE_CREW, FAKE_EVENT_TODAY, FAKE_EVENT_TOMORROW, FAKE_OPEN_SLOT } from "../fakes/fake-shop";
 import { STARTER_HEADER, cookieFor } from "../fakes/harness";
-import type { FakeShop } from "../fakes/shop-data";
+import { createShop, type FakeShop } from "../fakes/shop-data";
 
 let demo: FakeMode;
 let cookie: string;
@@ -44,7 +44,34 @@ it("advertises demo actions and returns the same clients and equipment across re
   expect(await read("/client_contacts?client_id=" + client?.id)).toMatchObject([{ client_id: client?.id, is_primary: true }]);
   const [list] = await read<FakeShop["pickLists"]>("/pick_lists?event_id=" + FAKE_EVENT_TODAY);
   const detail = await read<FakeShop["pickLists"][number]>("/pick_lists/" + list?.id + "?expand=equipment");
-  expect(detail.items[0]?.equipment.name).toBe("Wireless microphone");
+  expect(detail.status).toBe("draft");
+  expect(detail.items[0]).toMatchObject({
+    equipment: { name: "Wireless microphone" }, quantity: 8, picked_quantity: 0, loaded_quantity: 0,
+  });
+});
+
+it("shows the competing job on the checkout and its pull sheet", async () => {
+  const [gala, market, conference] = await read<FakeShop["events"]>("/events");
+  expect([gala?.name, market?.name, conference?.name]).toEqual(["Riverside Gala", "Winter Market", "Harbor Conference"]);
+  const out = await read<FakeShop["reservations"]>("/equipment_reservations?status=checked_out");
+  expect(out.every((row) => row.event_id === conference?.id)).toBe(true);
+  expect(out[0]).toMatchObject({ equipment: { name: "Wireless microphone" }, quantity: 6 });
+  const [list] = await read<FakeShop["pickLists"]>("/pick_lists?event_id=" + conference?.id);
+  expect(list?.status).toBe("checked_out");
+  expect(list?.items[0]).toMatchObject({ equipment_id: out[0]?.equipment_id, quantity: 6, loaded_quantity: 6 });
+  expect(await read("/equipment_reservations?event_id=" + gala?.id)).toEqual([]);
+});
+
+it("preserves local call times through both Chicago clock changes", () => {
+  for (const [day, expected] of [
+    ["2026-03-08", "2026-03-08T13:00:00.000Z"],
+    ["2026-11-01", "2026-11-01T14:00:00.000Z"],
+  ] as const) {
+    const shop = createShop(new Date(day + "T12:00:00Z"));
+    expect(shop.slots[0]?.call_time).toBe(expected);
+    expect(shop.events[0]?.end_date).toBe(shop.tomorrow);
+  }
+  expect(createShop(new Date("2026-12-13T04:00:00Z")).today).toBe("2026-12-12");
 });
 
 it("previews and commits the chosen person to the selected slot exactly once", async () => {
@@ -67,8 +94,20 @@ it("uses event dates for availability and stores a draft without reserving addit
     return (await read<{ available_quantity: number }[]>("/equipment_availability" + query))[0];
   };
   expect(gala.starter_lines[0]).toMatchObject({ quantity: 8, factor: 2 });
-  expect(await stock(gala)).toMatchObject({ available_quantity: 6 });
+  expect(await stock(gala)).toMatchObject({ available_quantity: 6, reserved_quantity: 6, held_quantity: 0 });
   expect(await stock(market)).toMatchObject({ available_quantity: 10 });
+  const equipment = await read<FakeShop["equipment"]>("/equipment");
+  const lines = gala.starter_lines.map((line) => ({
+    ...line, description: equipment.find((item) => item.id === line.equipment_id)?.name,
+    item_type: "equipment", rate_type: "per_day",
+  }));
+  for (const [quantity, total] of [[8, 2100], [6, 1920]] as const) {
+    const request = {
+      title: "Riverside Gala", event_id: gala.id, client_id: gala.client_id,
+      line_items: lines.map((line, index) => index === 0 ? { ...line, quantity } : line),
+    };
+    expect((await prepare("quote.create", request)).preview).toMatchObject({ amounts: { total_amount: total } });
+  }
   const input = {
     title: "Sample quote", event_id: gala.id, client_id: gala.client_id, notes: "Test",
     line_items: [{
@@ -81,7 +120,8 @@ it("uses event dates for availability and stores a draft without reserving addit
   expect((await execute(draft.prepared_id)).status).toBe(201);
   const [row] = await read<FakeShop["quotes"]>("/quotes");
   expect(await read("/quotes/" + row?.id)).toMatchObject({ ...input, status: "draft", total_amount: 799.2 });
-  expect(await stock(gala)).toMatchObject({ available_quantity: 6 });
+  expect(await stock(gala)).toMatchObject({ available_quantity: 6, reserved_quantity: 6, held_quantity: 0 });
+  expect(await read("/equipment_reservations?event_id=" + gala.id)).toEqual([]);
 });
 
 it("creates a job, changes a rate after confirmation, and resets on a new run", async ({ onTestFinished }) => {
