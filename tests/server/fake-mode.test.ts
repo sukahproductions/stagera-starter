@@ -64,10 +64,13 @@ describe("made-up data mode", () => {
     expect(readdirSync(home)).toEqual([]);
   });
 
-  it("npm run dev:fake leaves the real state folder empty, even without a terminal", async () => {
+  it("explicit --fake wins over hosted settings and leaves the real state folder empty", async () => {
     const child = spawn(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "server/main.ts", "--fake"], {
       cwd: root,
-      env: { ...process.env, APPDATA: home, LOCALAPPDATA: home, XDG_CONFIG_HOME: home, HOME: home, STAGERA_STARTER_PORT: "18733" },
+      env: {
+        ...process.env, APPDATA: home, LOCALAPPDATA: home, XDG_CONFIG_HOME: home, HOME: home, STAGERA_STARTER_PORT: "18733",
+        STAGERA_CLIENT_ID: "demo", STAGERA_MODE: "hosted", STAGERA_REDIRECT_URI: "", STAGERA_SESSION_SECRET: "",
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";

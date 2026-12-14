@@ -21,7 +21,7 @@ export async function startFakeMode(options: { port: number; pages: PagesMode })
   const api = await startFakeStageraApi(auth.isValidAccessToken, { shop: true });
   const stateDir = mkdtempSync(join(tmpdir(), "stagera-starter-fake-"));
   const allowlist = join(stateDir, "actions.json");
-  writeFileSync(allowlist, JSON.stringify(["crew.assign"]));
+  writeFileSync(allowlist, JSON.stringify(["crew.assign", "quote.create", "equipment.update", "event.create"]));
   const app = await startStarterServer(
     {
       ...testConfig({ apiBase: api.base, authServer: { issuer: auth.issuer, ...auth.endpoints }, stateDir }),

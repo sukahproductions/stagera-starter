@@ -144,7 +144,7 @@ export async function startStarterServer(config: StarterConfig, options: StartOp
     const { createServer: createVite } = await import("vite");
     const vite = await createVite({
       root: ROOT,
-      server: { middlewareMode: true, hmr: { server } },
+      server: { middlewareMode: true, ws: { server } },
       appType: "spa",
     });
     fallback = (req, res) => vite.middlewares(req, res, () => notFound(req, res));
