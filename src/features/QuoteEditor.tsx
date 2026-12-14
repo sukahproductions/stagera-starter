@@ -64,7 +64,7 @@ type EditorProps = {
   stock: Stock;
   picker: ReactNode;
   draft: Draft;
-  setDraft: (draft: Draft) => void;
+  setDraft: (draft: Draft, completing?: string) => void;
 };
 
 export function QuoteEditor({ job, stock, picker, draft, setDraft }: EditorProps) {
@@ -76,18 +76,20 @@ export function QuoteEditor({ job, stock, picker, draft, setDraft }: EditorProps
   const cents = draft.lines.reduce((sum, line) => sum + lineCents(line), 0);
   const valid = Number.isSafeInteger(cents) && draft.lines.every((line) => line.description.trim());
   const allowed = shop.mode !== "hosted" && shop.enabledActions?.includes("quote.create");
-  const update = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
+  const update = (patch: Partial<Draft>) => setDraft({ ...draft, rejection: undefined, ...patch });
   const changeLine = (line: Line, patch: Partial<Line>) =>
     update({ lines: draft.lines.map((current) => current === line ? { ...current, ...patch } : current) });
   const addService = (type: "crew" | "service") => update({ lines: [...draft.lines, {
     key: crypto.randomUUID(), type, description: "", quantity: "1", days: "1", rate: "",
   }] });
-  const uncertain = () => setDraft({ ...draft, uncertain: true });
-  const saved = ({ body }: ActionResult) => {
+  const uncertain = (id: string) => setDraft({ ...draft, uncertain: true }, id);
+  const saved = ({ body }: ActionResult, id: string) => {
     const result = (body as { data?: { id?: string; status?: string; quote_number?: string } })?.data;
-    if (!result?.id || result.status !== "draft") return uncertain();
-    setDraft({ ...draft, saved: { id: result.id, number: result.quote_number ?? job.name } });
+    if (!result?.id || result.status !== "draft") return uncertain(id);
+    setDraft({ ...draft, saved: { id: result.id, number: result.quote_number ?? job.name } }, id);
   };
+
+  if (draft.saving) return <Loading label="Saving draft" />;
 
   if (draft.uncertain) return <div className="q-panel q-pad">
     <p role="alert">The draft may have been saved. Check saved quotes in Stagera before trying again.</p>
@@ -103,6 +105,7 @@ export function QuoteEditor({ job, stock, picker, draft, setDraft }: EditorProps
   </>;
 
   return <>
+    {draft.rejection && <p role="alert" className="q-hint">{draft.rejection}</p>}
     <div className="q-fields">
       <label>Quote title<input required maxLength={500} value={draft.title} onChange={(e) => update({ title: e.target.value })} /></label>
       <label>Client<select value={draft.clientId} aria-label="Client" onChange={(e) => update({ clientId: e.target.value })}>
@@ -146,6 +149,8 @@ export function QuoteEditor({ job, stock, picker, draft, setDraft }: EditorProps
                   checkDraftPreview(preview, input);
                   return preview;
                 }}
+                onStart={(saving) => update({ saving })}
+                onRejected={(rejection, id) => setDraft({ ...draft, rejection }, id)}
                 onDone={saved} onUncertain={uncertain}>
                 <div className="q-pad">
                   <h2>{job.name} · {client?.name ?? (draft.clientId || "No client")}</h2>

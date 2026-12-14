@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // Break the factor in lineCents, or expose /equipment without price access.
 // The two-day subtotal and hosted endpoint assertions should fail respectively.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { copy } from "../../src/copy";
 import { DraftProvider } from "../../src/features/DraftProvider";
 import { InventoryPage } from "../../src/features/InventoryPage";
 import { QuotesPage } from "../../src/features/QuotesPage";
+import { navigate, useLocation } from "../../src/lib/router";
 import { ShopProvider, type ShopInfo } from "../../src/lib/shop";
 import { installFakeApi, type FakeBrowserApi } from "../fakes/fake-browser-api";
 
@@ -54,14 +56,84 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-function open(info = shop, page = <QuotesPage />) {
-  render(<ShopProvider value={info}><DraftProvider>{page}</DraftProvider></ShopProvider>);
+function installDialogs() {
   // jsdom versions without native modal support still exercise the same controls.
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };
   }
 }
+
+function open(info = shop, page = <QuotesPage />) {
+  installDialogs();
+  render(<ShopProvider value={info}><DraftProvider>{page}</DraftProvider></ShopProvider>);
+}
+
+function HistoryWorkspace() {
+  const { path } = useLocation();
+  return <ShopProvider value={shop}><DraftProvider>
+    {path === "/inventory" ? <InventoryPage /> : <QuotesPage />}
+  </DraftProvider></ShopProvider>;
+}
+
+async function back() {
+  await act(async () => {
+    const arrived = new Promise<void>((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
+    window.history.back();
+    await arrived;
+  });
+}
+
+// Sabotage by skipping onStart in ReviewButton. The job becomes editable
+// again and Inventory offers Add to quote while the original save is pending.
+it.each([201, 409, 504])("locks one draft across history navigation until execute returns %i", async (status) => {
+  installDialogs();
+  window.history.replaceState(null, "", "/quotes?event_id=gala");
+  if (status !== 201) {
+    const code = status === 504 ? "outcome_unknown" : "quote_locked";
+    api.set("POST /api/actions/execute", { status, body: { error: { code, message: "Quote locked" } } });
+  }
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  const fake = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const response = await fake(input, init);
+    if (String(input) === "/api/actions/execute") await hold;
+    return response;
+  };
+  render(<HistoryWorkspace />);
+  await screen.findByText("Use 6");
+  select("Notes", "Original job");
+  click("Review draft");
+  fireEvent.click(await screen.findByText("Save draft"));
+  await screen.findByText("Saving draft");
+  act(() => navigate("/quotes?event_id=fair"));
+  await screen.findByText(/10 available/);
+  select("Notes", "Other job");
+  act(() => navigate("/inventory?event_id=gala"));
+  await screen.findByText("Wireless mic");
+  expect(screen.queryByText("Add to quote")).toBeNull();
+  await back();
+  await screen.findByDisplayValue("Other job");
+  await back();
+  await screen.findByText("Saving draft");
+  expect(screen.queryByLabelText("Notes")).toBeNull();
+  expect(screen.queryByText("Review draft")).toBeNull();
+  expect(screen.queryByText("Start another draft")).toBeNull();
+  expect(api.callsTo("POST", "/api/actions/prepare")).toHaveLength(1);
+  expect(api.callsTo("POST", "/api/actions/execute")).toHaveLength(1);
+  await act(async () => { release(); });
+  if (status === 201) await screen.findByText(/Q-41 saved/);
+  else if (status === 504) await screen.findByText(/may have been saved/);
+  else {
+    await screen.findByText("Quote locked");
+    expect(screen.getByDisplayValue("Original job")).toBeTruthy();
+    expect(screen.getByText("Review draft")).toBeTruthy();
+  }
+  act(() => navigate("/quotes?event_id=fair"));
+  expect(await screen.findByDisplayValue("Other job")).toBeTruthy();
+  expect(api.callsTo("POST", "/api/actions/execute")).toHaveLength(1);
+});
 
 it("prices each billed day, preserves separate drafts and reviews exactly one create", async () => {
   open();
@@ -107,7 +179,7 @@ it("refuses an incomplete line even if the server supplied a total", async () =>
   open();
   await screen.findByText("Use 6");
   click("Review draft");
-  await screen.findByText(/did not return complete lines/);
+  await screen.findByText(copy.errors.invalid_preview);
   expect(screen.queryByText("Save draft")).toBeNull();
   expect(api.callsTo("POST", "/api/actions/execute")).toHaveLength(0);
 });

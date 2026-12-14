@@ -103,6 +103,7 @@ function WorkingCatalog({ job, stock, editor }: { job: EventRow; stock: Stock; e
       [...draft.lines, equipmentLine(item, daysIn(rentalWindow(job)))];
     setDraft({ ...draft, lines });
   };
-  const picker = <Catalog stock={stock} prices draft={draft} add={draft.saved || draft.uncertain ? undefined : add} compact={editor} />;
+  const locked = draft.saving || draft.saved || draft.uncertain;
+  const picker = <Catalog stock={stock} prices draft={draft} add={locked ? undefined : add} compact={editor} />;
   return editor ? <QuoteEditor job={job} stock={stock} picker={picker} draft={draft} setDraft={setDraft} /> : picker;
 }

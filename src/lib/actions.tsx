@@ -174,6 +174,7 @@ type Props = {
   onDone: (result: ActionResult) => void;
   onCancel: () => void;
   onUncertain?: () => void;
+  onRejected?: (message: string) => void;
   onBusy?: (busy: boolean) => void;
 };
 
@@ -238,7 +239,7 @@ function QuoteChanges({ changes }: { changes: Prepared["changes"] }) {
 }
 
 /** Shows the prepared summary and asks for an explicit yes before anything changes. */
-export function ConfirmAction({ prepared, onDone, onCancel, onUncertain, onBusy }: Props) {
+export function ConfirmAction({ prepared, onDone, onCancel, onUncertain, onRejected, onBusy }: Props) {
   const genuine = issued.has(prepared);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -264,7 +265,7 @@ export function ConfirmAction({ prepared, onDone, onCancel, onUncertain, onBusy 
   }
 
   const yes = () => {
-    if (busy) return;
+    if (busy || used.has(prepared)) return;
     setBusy(true);
     onBusy?.(true);
     setError(null);
@@ -278,8 +279,10 @@ export function ConfirmAction({ prepared, onDone, onCancel, onUncertain, onBusy 
       // The change was sent or refused; it cannot be sent again from here.
       setFinished(true);
       const code = err instanceof StageraError || err instanceof ConfirmGateError ? err.code : "unknown";
+      const message = errorCopy(code) ?? (err instanceof StageraError ? err.message : copy.unknownError);
       if (code === "outcome_unknown") onUncertain?.();
-      setError(errorCopy(code) ?? (err instanceof StageraError ? err.message : copy.unknownError));
+      else onRejected?.(message);
+      setError(message);
     });
   };
 

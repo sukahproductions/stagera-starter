@@ -30,6 +30,8 @@ export type Draft = {
   clientId: string;
   notes: string;
   lines: Line[];
+  saving?: string;
+  rejection?: string;
   saved?: { id: string; number: string };
   uncertain?: boolean;
 };
