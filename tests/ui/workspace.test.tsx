@@ -94,6 +94,7 @@ it("recovers a failed crew lookup and opens a fresh picker after cancellation", 
     [`GET /api/stagera/events/${EVENT_ID}`]: { body: eventDetail },
     "GET /api/stagera/shift_role_slots": { body: slotsForEvent },
     "GET /api/stagera/equipment_reservations": { body: emptyPage },
+    "GET /api/stagera/quotes": { body: emptyPage },
     "GET /api/stagera/crew_members": { status: 503, body: {} },
     "POST /api/actions/prepare": "pending",
   });
@@ -110,7 +111,28 @@ it("recovers a failed crew lookup and opens a fresh picker after cancellation", 
   expect(api.callsTo("POST", "/api/actions/execute")).toHaveLength(0);
 });
 
-it("starts in an empty shop, confirms a new job once and opens its quote", async () => {
+it("shows the linked client and saved quotes for this job only, with access to older pages", async () => {
+  window.history.replaceState(null, "", `/jobs/${EVENT_ID}`);
+  api = installFakeApi({
+    "GET /api/session": { body: { signedIn: true, mode: "fake" } },
+    [`GET /api/stagera/events/${EVENT_ID}`]: { body: { data: { ...eventDetail.data, client_id: "client-a" } } },
+    "GET /api/stagera/clients/client-a": { body: { data: { name: "Bridge Events" } } },
+    "GET /api/stagera/shift_role_slots": { body: slotsForEvent },
+    "GET /api/stagera/equipment_reservations": { body: emptyPage },
+    "GET /api/stagera/quotes": (url) => url.searchParams.get("cursor") === "older"
+      ? { body: { ...emptyPage, data: [{ id: "quote-b", event_id: EVENT_ID, title: "Sound rental" }] } }
+      : { body: { data: [{ id: "quote-a", event_id: "another", title: "Other quote" }], pagination: { has_more: true, next_cursor: "older" } } },
+  });
+  render(<App />);
+  await screen.findByText("Bridge Events");
+  await screen.findByText(copy.job.unmatchedQuotes);
+  expect(screen.queryByText("Other quote")).toBeNull();
+  fireEvent.click(screen.getByText(copy.list.next));
+  const link = await screen.findByRole("link", { name: "Sound rental" });
+  expect(link.getAttribute("href")).toBe("/quotes?quote_id=quote-b");
+});
+
+it("starts in an empty shop, confirms a new job once and links to its quote", async () => {
   const input = { name: "Harbor Gala", venue: "Pier 4", start_date: "2027-02-01", end_date: "2027-02-02" };
   api = installFakeApi({
     "GET /api/session": { body: { signedIn: true, mode: "fake", enabledActions: ["event.create"] } },

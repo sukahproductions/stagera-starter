@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Job, Reservation, SlotsForJob } from "../api/shapes";
 import { AssignCrew } from "../components/AssignCrew";
+import { PagedList } from "../components/PagedList";
 import { Empty, ErrorState, Loading, SectionTitle } from "../components/States";
 import { copy } from "../copy";
 import { jobSections } from "../extensions";
@@ -12,6 +13,55 @@ import { Link } from "../lib/router";
 import { useShop } from "../lib/shop";
 import { useRead } from "../lib/useRead";
 import { QuoteLink } from "./JobsPage";
+
+function Client({ id }: { id: string }) {
+  const read = useRead(() => stageraGet("/clients/{id}", { params: { id } }), [id]);
+  if (read.status === "loading") return <Loading label={copy.clients.loading} />;
+  if (read.status === "error") return <ErrorState error={read.error} onRetry={read.reload} />;
+  const client = read.data.data;
+  return (
+    <section>
+      <SectionTitle>{copy.job.client}</SectionTitle>
+      <div className="px-4 py-3">
+        <strong>{client.name || copy.clients.untitled}</strong>
+        <p>{[client.email, client.phone].filter(Boolean).join(" · ")}</p>
+      </div>
+    </section>
+  );
+}
+
+function SavedQuotes({ id }: { id: string }) {
+  // GET /quotes has no event_id filter. Keep paging explicit to avoid downloading
+  // a shop's entire sales history each time someone opens a job.
+  return (
+    <section>
+      <SectionTitle>{copy.job.savedQuotes}</SectionTitle>
+      <PagedList
+        load={(cursor) => stageraGet("/quotes", { query: { limit: 100, cursor } })}
+        loading={copy.job.loadingQuotes}
+        empty={copy.job.emptyQuotes}
+      >
+        {(rows) => {
+          const matches = rows.filter((quote) => quote.event_id === id);
+          if (!matches.length) return <Empty label={copy.job.unmatchedQuotes} />;
+          return (
+            <ul>
+              {matches.map((quote, i) => {
+                const title = [quote.quote_number, quote.title].filter(Boolean).join(" · ") || copy.job.untitledQuote;
+                return (
+                  <li key={quote.id ?? i} className="flex justify-between gap-4 border-b border-neutral-100 px-4 py-3">
+                    {quote.id ? <Link className="starter-link" to={`/quotes?quote_id=${encodeURIComponent(quote.id)}`}>{title}</Link> : title}
+                    <span>{quote.status?.replaceAll("_", " ")}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        }}
+      </PagedList>
+    </section>
+  );
+}
 
 function Schedule({ job }: { job: Job }) {
   const entries = [
@@ -118,8 +168,10 @@ export function JobPage({ id }: { id: string }) {
             {canView(shop, "quotes") && <QuoteLink id={id} name={job.name || copy.jobs.untitled} />}
           </div>
           <div className="starter-surface pb-4">
+            {job.client_id && canView(shop, "clients") && <Client id={job.client_id} />}
             <SectionTitle>{copy.job.schedule}</SectionTitle>
             <Schedule job={job} />
+            {canView(shop, "quotes") && <SavedQuotes key={id} id={id} />}
             {canView(shop, "today") && <Crew key={id} id={id} />}
             {canView(shop, "gear") && <Equipment id={id} />}
             {jobSections.filter((section) => section.visible(shop, job)).map(({ id: sectionId, title, component: Section }) => (

@@ -93,6 +93,7 @@ describe("Job", () => {
     [`GET /api/stagera/events/${EVENT_ID}`]: { body: eventDetail },
     "GET /api/stagera/shift_role_slots": { body: slotsForEvent },
     "GET /api/stagera/equipment_reservations": { body: gearForEvent },
+    "GET /api/stagera/quotes": { body: emptyPage },
   });
 
   it("shows loading", () => {

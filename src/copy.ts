@@ -143,6 +143,12 @@ export const copy = {
     nobodyYet: "Nobody booked yet",
   },
   job: {
+    client: "Client",
+    savedQuotes: "Saved quotes",
+    loadingQuotes: "Loading saved quotes",
+    emptyQuotes: "No saved quotes for this job.",
+    unmatchedQuotes: "No quotes for this job on this page of results.",
+    untitledQuote: "Untitled quote",
     loading: "Loading job",
     schedule: "Schedule",
     crew: "Crew",
