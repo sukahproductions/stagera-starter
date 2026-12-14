@@ -88,6 +88,30 @@ it("links hosted readers to saved quotes without offering to start a quote", asy
   expect(builder()).toBeNull();
 });
 
+it("discards the workspace on session change without retrying or signing out the replacement session", async () => {
+  window.history.replaceState(null, "", `/jobs/${EVENT_ID}`);
+  api = installFakeApi({
+    "GET /api/session": { body: hosted },
+    "GET /api/stagera/me": { body: { data: {
+      ...lead, role: "operator", tier: 3, scopes: [...lead.scopes, "quotes:read"], sees_prices: true,
+    } } },
+    [`GET /api/stagera/events/${EVENT_ID}`]: { body: eventDetail },
+    "GET /api/stagera/quotes": { status: 503, body: {} },
+  });
+  render(<App />);
+  await screen.findByText(copy.states.retry);
+  expect(screen.getByText("Harbor Gala")).toBeTruthy();
+  api.set("GET /api/stagera/quotes", { status: 409, body: { error: { code: "session_changed" } } });
+  fireEvent.click(screen.getByText(copy.states.retry));
+  await screen.findByText(copy.errors.session_changed);
+  expect(screen.queryByText("Harbor Gala")).toBeNull();
+  expect(screen.queryByText(copy.states.retry)).toBeNull();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  expect(screen.getByRole("link", { name: copy.access.reload }).getAttribute("href")).toBe("/");
+  expect(api.callsTo("POST", "/api/signout")).toHaveLength(0);
+  expect(api.callsTo("GET", "/api/stagera/quotes")).toHaveLength(2);
+});
+
 it("shows failed sign-out, hides private data and retries before showing hosted sign-in", async () => {
   api = installFakeApi({
     "GET /api/session": { body: hosted },

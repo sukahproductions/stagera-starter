@@ -53,7 +53,7 @@ export async function loadShop(session: Session): Promise<ShopInfo> {
         shop.browserTimezone = false;
       }
     } catch (err) {
-      if (err instanceof StageraError && err.status === 401) throw err;
+      if (err instanceof StageraError && (err.status === 401 || err.code === "session_changed")) throw err;
     }
   }
   return shop;

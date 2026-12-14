@@ -12,6 +12,7 @@ export const copy = {
     user: "User ID",
     signingOut: "Signing out",
     retry: "Retry sign out",
+    reload: "Reload app",
   },
   topBar: {
     areas: "Work areas",
@@ -57,6 +58,7 @@ export const copy = {
     network: "Could not reach the server. Check your connection and try again.",
     signout_failed: "Sign out could not be confirmed. Your session may still be active.",
     session_unavailable: "Your sign-in status could not be verified.",
+    session_changed: "Your sign-in changed. Reload the app to continue.",
     invalid_page: "Stagera returned an incomplete page. Please try again.",
     invalid_preview: "The change could not be verified. Please prepare it again.",
     stagera_unavailable: "Stagera did not answer, try again.",

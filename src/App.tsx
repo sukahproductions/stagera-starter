@@ -4,7 +4,7 @@ import { ErrorState, Loading } from "./components/States";
 import { TopBar } from "./components/TopBar";
 import { copy } from "./copy";
 import { DraftProvider } from "./features/DraftProvider";
-import { SIGNED_OUT_EVENT, StageraError } from "./lib/api";
+import { SESSION_CHANGED_EVENT, SIGNED_OUT_EVENT, StageraError } from "./lib/api";
 import { match, navigate, useLocation } from "./lib/router";
 import { endSession, loadShop, readSession, requestSignOut, SIGNOUT_REQUEST, type Session } from "./lib/session";
 import { ShopProvider, type ShopInfo } from "./lib/shop";
@@ -60,28 +60,43 @@ function SignedIn({ session }: { session: Session }) {
 
 function SessionGate() {
   const session = useRead(readSession, []);
-  const [logout, setLogout] = useState<"idle" | "pending" | "failed" | "done">("idle");
+  const [logout, setLogout] = useState<"idle" | "pending" | "failed" | "done" | "changed">("idle");
 
   useEffect(() => {
     const signedOut = () => {
       setLogout("done");
       navigate("/");
     };
+    const changed = () => {
+      // Drop all page and draft state. The replacement session is still valid.
+      setLogout("changed");
+      window.history.replaceState(null, "", "/");
+    };
     const signOut = () => {
       setLogout("pending");
-      void endSession().catch(() => setLogout((last) => last === "done" ? last : "failed"));
+      void endSession().catch(() => setLogout((last) => last === "pending" ? "failed" : last));
     };
     const channel = typeof window.BroadcastChannel === "function" ? new window.BroadcastChannel(SIGNED_OUT_EVENT) : null;
     if (channel) channel.onmessage = signedOut;
     window.addEventListener(SIGNOUT_REQUEST, signOut);
     window.addEventListener(SIGNED_OUT_EVENT, signedOut);
+    window.addEventListener(SESSION_CHANGED_EVENT, changed);
     return () => {
       channel?.close();
       window.removeEventListener(SIGNOUT_REQUEST, signOut);
       window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
+      window.removeEventListener(SESSION_CHANGED_EVENT, changed);
     };
   }, []);
 
+  if (logout === "changed") {
+    return (
+      <main className="starter-width">
+        <p className="my-5" role="alert">{copy.errors.session_changed}</p>
+        <a className="starter-button" href="/">{copy.access.reload}</a>
+      </main>
+    );
+  }
   if (logout === "pending") return <Loading label={copy.access.signingOut} />;
   if (logout === "failed") {
     return (

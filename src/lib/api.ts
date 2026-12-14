@@ -15,6 +15,7 @@ export class StageraError extends Error {
 }
 
 export const SIGNED_OUT_EVENT = "stagera:signed-out";
+export const SESSION_CHANGED_EVENT = "stagera:session-changed";
 
 /** Every call to this app's /api carries this header; the server refuses calls without it. */
 export function starterFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -48,6 +49,8 @@ export async function checked(response: Response): Promise<unknown> {
     const error = errorFrom(response.status, body);
     if (error.code === "signed_out" || error.code === "app_access_revoked") {
       window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    } else if (error.code === "session_changed") {
+      window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
     }
     throw error;
   }

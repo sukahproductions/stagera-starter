@@ -171,8 +171,8 @@ export function JobPage({ id }: { id: string }) {
             {job.client_id && canView(shop, "clients") && <Client id={job.client_id} />}
             <SectionTitle>{copy.job.schedule}</SectionTitle>
             <Schedule job={job} />
-            {canView(shop, "quotes") && <SavedQuotes key={id} id={id} />}
-            {canView(shop, "today") && <Crew key={id} id={id} />}
+            {canView(shop, "quotes") && <SavedQuotes key={`quotes-${id}`} id={id} />}
+            {canView(shop, "today") && <Crew key={`crew-${id}`} id={id} />}
             {canView(shop, "gear") && <Equipment id={id} />}
             {jobSections.filter((section) => section.visible(shop, job)).map(({ id: sectionId, title, component: Section }) => (
               <section key={sectionId}>
