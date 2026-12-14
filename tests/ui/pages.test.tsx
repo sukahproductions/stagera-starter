@@ -11,6 +11,7 @@ import { JobPage } from "../../src/pages/JobPage";
 import { TodayPage } from "../../src/pages/TodayPage";
 import { installFakeApi, SERVER_ERROR, type FakeBrowserApi } from "../fakes/fake-browser-api";
 import {
+  confirmedAssign,
   CREW_ID,
   crewMembers,
   emptyPage,
@@ -145,7 +146,7 @@ describe("Job", () => {
       ...ready(),
       "GET /api/stagera/crew_members": { body: crewMembers },
       "POST /api/actions/prepare": { status: 201, body: preparedAssign },
-      "POST /api/actions/execute": { status: 200, body: { data: { status: "assigned" } } },
+      "POST /api/actions/execute": confirmedAssign,
     });
     renderWithShop(<JobPage id={EVENT_ID} />);
     await screen.findByRole("heading", { name: "Harbor Gala" });

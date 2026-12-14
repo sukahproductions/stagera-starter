@@ -68,6 +68,26 @@ it("keeps a hosted operator's schedule if inventory is refused and never asks fo
   expect(api.callsTo("GET", "/api/stagera/shift_role_slots")).toHaveLength(0);
 });
 
+it("links hosted readers to saved quotes without offering to start a quote", async () => {
+  api = installFakeApi({
+    "GET /api/session": { body: hosted },
+    "GET /api/stagera/me": { body: { data: {
+      ...lead, role: "operator", tier: 3, scopes: [...lead.scopes, "quotes:read"], sees_prices: true,
+    } } },
+    "GET /api/stagera/events": { body: list },
+    [`GET /api/stagera/events/${EVENT_ID}`]: { body: eventDetail },
+    "GET /api/stagera/quotes": { body: { ...emptyPage, data: [{ id: "q1", event_id: EVENT_ID, title: "Sound rental" }] } },
+  });
+  render(<App />);
+  const job = await screen.findByRole("link", { name: "Harbor Gala" });
+  const builder = () => screen.queryByRole("link", { name: copy.jobs.openFor("Harbor Gala") });
+  expect(builder()).toBeNull();
+  fireEvent.click(job);
+  const saved = await screen.findByRole("link", { name: "Sound rental" });
+  expect(saved.getAttribute("href")).toBe("/quotes?quote_id=q1");
+  expect(builder()).toBeNull();
+});
+
 it("shows failed sign-out, hides private data and retries before showing hosted sign-in", async () => {
   api = installFakeApi({
     "GET /api/session": { body: hosted },

@@ -16,14 +16,14 @@ import {
   type Prepared,
 } from "../../src/lib/actions";
 import { installFakeApi, type FakeBrowserApi } from "../fakes/fake-browser-api";
-import { CREW_ID, preparedAssign, SLOT_OPEN_ID } from "../fakes/fixtures";
+import { confirmedAssign, CREW_ID, preparedAssign, SLOT_OPEN_ID } from "../fakes/fixtures";
 
 let api: FakeBrowserApi;
 
 beforeEach(() => {
   api = installFakeApi({
     "POST /api/actions/prepare": { status: 201, body: preparedAssign },
-    "POST /api/actions/execute": { status: 200, body: { data: { status: "assigned" } } },
+    "POST /api/actions/execute": confirmedAssign,
   });
 });
 
@@ -99,6 +99,7 @@ describe("the confirm gate", () => {
     expect(calls).toHaveLength(1);
     expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({ prepared_id: preparedAssign.prepared_id });
     expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledWith(confirmedAssign);
     await expectGate(execute(p), "already_used");
   });
 

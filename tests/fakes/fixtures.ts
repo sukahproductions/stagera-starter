@@ -189,7 +189,21 @@ export const preparedAssign = {
   preview: {
     summary: "Assign Jordan Reyes to Stagehand on Harbor Gala",
     target: { id: SLOT_OPEN_ID },
-    changes: { crew_member_id: CREW_ID },
+    changes: { crew_member_id: CREW_ID, allow_conflicts: false, double_book_reason: null },
     warnings: ["This crew member has an overlapping assignment."],
+  },
+};
+
+export const confirmedAssign = {
+  status: 201,
+  body: {
+    data: {
+      candidate_id: "0a1b2c3d-0000-4000-8000-0000000000d1",
+      slot_id: SLOT_OPEN_ID,
+      crew_member_id: CREW_ID,
+      status: "confirmed",
+      delivery_status: "not_requested",
+      conflict_override_used: false,
+    },
   },
 };

@@ -11,6 +11,7 @@ import { Link } from "../lib/router";
 import { useShop } from "../lib/shop";
 
 export function QuoteLink({ id, name }: { id: string; name: string }) {
+  if (useShop().mode === "hosted") return null;
   return (
     <Link className="starter-button" label={copy.jobs.openFor(name)} to={`/quotes?event_id=${encodeURIComponent(id)}`}>
       {copy.jobs.openQuote} <span aria-hidden="true">→</span>
