@@ -57,7 +57,10 @@ describe("prepare and execute", () => {
   it("executes a prepared change once, with the confirmation Stagera issued", async () => {
     const { body } = await prepare();
     const first = await execute({ prepared_id: body.prepared_id });
-    expect(first.status).toBe(200);
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({
+      data: { candidate_id: expect.any(String), slot_id: SLOT, crew_member_id: CREW, status: "confirmed" },
+    });
     expect(h.api.executed).toHaveLength(1);
     const sent = h.api.executed[0];
     expect(h.api.confirmations.has(sent?.token ?? "")).toBe(true);

@@ -36,6 +36,13 @@ function validLine(value: unknown): value is QuoteLine {
 function assignment(shop: FakeShop | null, input: Input): FakeChange | null {
   const { slot_id, crew_member_id } = input;
   if (!text(slot_id) || !text(crew_member_id)) return null;
+  const receipt = (candidate_id: string) => ({
+    status: 201,
+    data: {
+      candidate_id, slot_id, crew_member_id, status: "confirmed",
+      delivery_status: "not_requested", conflict_override_used: false,
+    },
+  });
   // The small protocol fixture accepts arbitrary IDs in server unit tests.
   if (!shop) return {
     capability: "crew:write",
@@ -43,7 +50,7 @@ function assignment(shop: FakeShop | null, input: Input): FakeChange | null {
       summary: "Assign Pat to A1 on Fake Gala",
       target: { id: slot_id }, changes: { crew_member_id }, warnings: [],
     },
-    apply: () => ({ status: 200, data: { status: "assigned" } }),
+    apply: () => receipt(randomUUID()),
   };
   const slot = shop.slots.find((row) => row.id === slot_id);
   const job = shop.events.find((row) => row.id === slot?.event_id);
@@ -60,11 +67,12 @@ function assignment(shop: FakeShop | null, input: Input): FakeChange | null {
     },
     apply: () => {
       if (slot.filled_count !== count) return null;
-      slot.candidates.push(candidate(crew_member_id, name));
+      const assigned = candidate(crew_member_id, name);
+      slot.candidates.push(assigned);
       slot.filled_count += 1;
       slot.open_positions -= 1;
       slot.is_open = slot.open_positions > 0;
-      return { status: 200, data: { status: "assigned" } };
+      return receipt(assigned.candidate_id);
     },
   };
 }
@@ -126,13 +134,13 @@ export function prepareFakeAction(shop: FakeShop | null, action: string, input: 
     const { name, client_id, venue, start_date, end_date } = input;
     if (!text(name) || !isoDay(start_date) || !isoDay(end_date) || start_date > end_date) return null;
     if (client_id != null && (!text(client_id) || !shop.clients.some((client) => client.id === client_id))) return null;
-    if (venue != null && typeof venue !== "string") return null;
+    if (!text(venue)) return null;
     return {
       capability: "events:write",
       preview: { summary: "Create job " + name, target: null, changes: input, warnings: [] },
       apply: () => {
         const event = makeEvent({
-          name, client_id: text(client_id) ? client_id : null, venue: text(venue) ? venue : "", start_date, end_date,
+          name, client_id: text(client_id) ? client_id : null, venue, start_date, end_date,
         }, 1042 + shop.events.length);
         shop.events.unshift(event);
         return { status: 201, data: event };

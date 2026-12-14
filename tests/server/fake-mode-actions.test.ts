@@ -79,11 +79,18 @@ it("previews and commits the chosen person to the selected slot exactly once", a
   const assignment = await prepare("crew.assign", { slot_id: FAKE_OPEN_SLOT, crew_member_id: FAKE_CREW });
   expect(assignment.preview).toMatchObject({ summary: "Assign Jordan Example to Stagehand on Riverside Gala" });
   expect((await slots()).find((row) => row.id === FAKE_OPEN_SLOT)?.open_positions).toBe(1);
-  expect((await execute(assignment.prepared_id)).status).toBe(200);
+  const result = await execute(assignment.prepared_id);
+  expect(result.status).toBe(201);
   expect((await execute(assignment.prepared_id)).status).toBe(409);
   const slot = (await slots()).find((row) => row.id === FAKE_OPEN_SLOT);
   expect(slot).toMatchObject({ is_open: false, open_positions: 0, filled_count: 2 });
   expect(slot?.candidates.at(-1)?.crew_member).toEqual({ id: FAKE_CREW, name: "Jordan Example" });
+  expect(await result.json()).toMatchObject({
+    data: {
+      candidate_id: slot?.candidates.at(-1)?.candidate_id, slot_id: FAKE_OPEN_SLOT,
+      crew_member_id: FAKE_CREW, status: "confirmed",
+    },
+  });
 });
 
 it("uses event dates for availability and stores a draft without reserving additional gear", async () => {

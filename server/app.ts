@@ -330,6 +330,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     const change = deps.prepared.add({
       action,
       input: payload,
+      quoteAmounts: result.quoteAmounts,
       confirmationToken: result.token,
       upstreamExpiresAt: result.expiresAt,
     });
@@ -364,7 +365,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     });
     checkSession(req, session, true);
     const refused = upstream.status >= 400 && upstream.status < 500;
-    const accepted = [200, 201, 202].includes(upstream.status) && validExecution(change.action, upstream.body);
+    const accepted = validExecution(change, upstream.status, upstream.body);
     if (!refused && !accepted) throw new HttpError(504, "outcome_unknown");
     log("action_executed", { action: change.action, status: upstream.status });
     send(res, upstream.status, upstream.body, upstream.headers);

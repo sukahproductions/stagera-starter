@@ -26,7 +26,7 @@ export async function fixture(options: Options = {}) {
   const auth = await startFakeAuthServer();
   const stateDir = mkdtempSync(join(tmpdir(), "starter-fixture-"));
   const actionsAllowlistPath = join(stateDir, "allowlist.json");
-  writeFileSync(actionsAllowlistPath, JSON.stringify(["crew.assign", "quote.create"]));
+  writeFileSync(actionsAllowlistPath, JSON.stringify(["crew.assign", "quote.create", "event.create", "equipment.update"]));
   const clock = { now: Date.now() };
   const redirectUri = "https://shop.example/oauth/callback";
   const clientId = "demo";

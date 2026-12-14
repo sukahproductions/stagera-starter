@@ -7,10 +7,13 @@ import { readFileSync } from "node:fs";
 
 export const CONFIRMATION_WINDOW_MS = 5 * 60_000;
 
+export type QuoteAmounts = { subtotal: number; tax_rate: number; tax_amount: number; total_amount: number };
+
 export type PreparedChange = {
   id: string;
   action: string;
   input: Record<string, unknown>;
+  quoteAmounts: QuoteAmounts | null;
   confirmationToken: string;
   idempotencyKey: string;
   expiresAt: number;
@@ -33,6 +36,7 @@ export class PreparedStore {
       id: randomBytes(18).toString("base64url"),
       action: input.action,
       input: input.input,
+      quoteAmounts: input.quoteAmounts,
       confirmationToken: input.confirmationToken,
       idempotencyKey: randomUUID(),
       expiresAt: Math.min(cap, input.upstreamExpiresAt),
