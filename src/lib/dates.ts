@@ -36,6 +36,14 @@ export function datePart(value: string | null | undefined): string | null {
   return match ? match[0] : null;
 }
 
+/** An ISO timestamp is an instant, while a plain date is already the shop's day. */
+export function reservationDay(value: string | null | undefined, zone: string): string | null {
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : dayIn(zone, date);
+}
+
 /** A timestamp with zone, shown as a clock time in the shop's zone. */
 export function clockTime(value: string | null | undefined, timeZone: string): string | null {
   if (!value) return null;
@@ -61,7 +69,7 @@ export function wallTime(value: string | null | undefined): string | null {
 /** A calendar day such as 2026-11-27, shown as Fri, Nov 27. */
 export function dayLabel(day: string | null | undefined): string | null {
   const only = datePart(day);
-  if (!only) return null;
+  if (!only || Number.isNaN(Date.parse(only))) return null;
   return plain(
     new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(
       new Date(`${only}T12:00:00Z`),

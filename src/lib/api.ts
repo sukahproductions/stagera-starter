@@ -2,6 +2,7 @@
 // a token: it calls /api/stagera/<path> on this app and the server adds the
 // sign-in. Types come from src/api/schema.d.ts (npm run gen:api).
 import type { paths } from "../api/schema";
+import type { Me } from "../api/shapes";
 
 export class StageraError extends Error {
   constructor(
@@ -45,7 +46,9 @@ export async function checked(response: Response): Promise<unknown> {
   const body = await readJson(response);
   if (!response.ok) {
     const error = errorFrom(response.status, body);
-    if (error.code === "signed_out") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    if (error.code === "signed_out" || error.code === "app_access_revoked") {
+      window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    }
     throw error;
   }
   return body;
@@ -53,12 +56,15 @@ export async function checked(response: Response): Promise<unknown> {
 
 // ---- types derived from the generated schema ----
 
-/** Every path in the spec that has a GET. */
+/** Every GET in the pinned spec, plus the hosted identity read. */
+type Reads = paths & {
+  "/me": { get: { parameters: { query?: never }; responses: { 200: { content: { "application/json": Me } } } } };
+};
 export type ReadPath = {
-  [P in keyof paths]: [paths[P]["get"]] extends [never] ? never : [paths[P]["get"]] extends [undefined] ? never : P;
-}[keyof paths];
+  [P in keyof Reads]: [Reads[P]["get"]] extends [never] ? never : [Reads[P]["get"]] extends [undefined] ? never : P;
+}[keyof Reads];
 
-type Get<P extends ReadPath> = NonNullable<paths[P]["get"]>;
+type Get<P extends ReadPath> = NonNullable<Reads[P]["get"]>;
 type QueryOf<P extends ReadPath> = Get<P> extends { parameters: { query?: infer Q } } ? ([Q] extends [never] ? undefined : Q) : undefined;
 export type ReadResponse<P extends ReadPath> = Get<P> extends { responses: { 200: { content: { "application/json": infer R } } } }
   ? R
@@ -104,19 +110,38 @@ export async function stageraGetAs<T>(path: ReadPath, options: { params?: Record
   return (await checked(response)) as T;
 }
 
-/** Follows cursor pages until done or `maxPages` is reached. */
+export type CursorPage<T> = {
+  data: T[];
+  pagination?: { next_cursor?: string | null; has_more?: boolean };
+};
+
+/** A broken page must never look like an empty or complete result. */
+export function nextCursor<T>(page: CursorPage<T>, seen: ReadonlySet<string>): string | null {
+  const next = page?.pagination?.next_cursor;
+  const more = page?.pagination?.has_more;
+  if (!Array.isArray(page?.data) || typeof more !== "boolean" ||
+      (more && (typeof next !== "string" || !next || seen.has(next))) ||
+      (!more && next != null)) {
+    throw new StageraError(502, "invalid_page", "invalid_page");
+  }
+  return next ?? null;
+}
+
+/** For lists that need every row. Use PagedList for interactive browsing. */
 export async function readAllPages<T>(
-  load: (cursor: string | undefined) => Promise<{ data: T[]; pagination?: { next_cursor?: string | null; has_more?: boolean } }>,
-  maxPages = 10,
+  load: (cursor: string | undefined) => Promise<CursorPage<T>>,
+  maxPages = 100,
 ): Promise<T[]> {
   const rows: T[] = [];
+  const seen = new Set<string>();
   let cursor: string | undefined;
   for (let page = 0; page < maxPages; page += 1) {
     const result = await load(cursor);
+    const next = nextCursor(result, seen);
     rows.push(...result.data);
-    const next = result.pagination?.next_cursor;
-    if (!result.pagination?.has_more || !next) break;
+    if (!next) return rows;
+    seen.add(next);
     cursor = next;
   }
-  return rows;
+  throw new StageraError(422, "result_too_large", "result_too_large");
 }
