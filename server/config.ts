@@ -1,7 +1,5 @@
-// Where the starter talks to. The upstream hosts are fixed here, in code; the
-// browser cannot change them and nothing in the environment overrides them.
-// Only the local port can be changed (STAGERA_STARTER_PORT), and changing it
-// registers a new local client with Stagera on the next sign-in.
+// Upstream hosts stay fixed. The environment only configures how the starter
+// is reached and which registered client to use in hosted mode.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stateDirFor } from "./state-dir";
@@ -14,7 +12,7 @@ export type AuthServerEndpoints = {
 };
 
 export type StarterConfig = {
-  /** Local port on 127.0.0.1. 0 picks a free port (tests only). */
+  /** Port to listen on. 0 picks a free port (tests only). */
   port: number;
   /** Stagera Public API v2 base, with no trailing slash. */
   apiBase: string;
@@ -43,6 +41,16 @@ export const UPSTREAM_TIMEOUT_MS = 30_000;
 export const MAX_UPSTREAM_BYTES = 10 * 1024 * 1024;
 
 export const DEFAULT_PORT = 8719;
+
+/** Explicit fake runs never use real credentials, hosts, or session files. */
+export function selectMode(fake: boolean, env: Record<string, string | undefined>): StarterConfig["mode"] {
+  if (fake) return "fake";
+  if (env.STAGERA_MODE === "hosted" || env.STAGERA_CLIENT_ID) return "hosted";
+  if (env.STAGERA_MODE && env.STAGERA_MODE !== "local" && env.STAGERA_MODE !== "live") {
+    throw new Error("Set STAGERA_MODE to hosted or local. Use npm run dev:fake for made-up data.");
+  }
+  return "live";
+}
 
 // From https://app.stagera.ai/api/v2/openapi.json `servers`: the direct URL
 // is the one recommended for scripted calls, since the app.stagera.ai alias
@@ -108,16 +116,22 @@ export function hostedConfig(rootDir: string, env: {
   STAGERA_CLIENT_ID?: string;
   STAGERA_REDIRECT_URI?: string;
   STAGERA_SESSION_SECRET?: string;
-  PUBLIC_ORIGIN?: string;
   PORT?: string;
 } = process.env as NodeJS.ProcessEnv): StarterConfig {
-  if (!env.STAGERA_CLIENT_ID) throw new Error("STAGERA_CLIENT_ID is required for hosted mode");
-  if (!env.STAGERA_REDIRECT_URI) throw new Error("STAGERA_REDIRECT_URI is required for hosted mode");
-  if (!env.STAGERA_SESSION_SECRET || Buffer.from(env.STAGERA_SESSION_SECRET).length < 32) {
+  if (!env.STAGERA_CLIENT_ID?.trim()) throw new Error("STAGERA_CLIENT_ID is required for hosted mode");
+  if (!env.STAGERA_REDIRECT_URI?.trim()) throw new Error("STAGERA_REDIRECT_URI is required for hosted mode");
+  if (!env.STAGERA_SESSION_SECRET || Buffer.byteLength(env.STAGERA_SESSION_SECRET.trim()) < 32) {
     throw new Error("STAGERA_SESSION_SECRET is required and must be at least 32 bytes long");
   }
-  const port = env.PORT ? Number(env.PORT) : DEFAULT_PORT;
-  if (!Number.isInteger(port)) throw new Error("PORT must be a number");
+  const callback = URL.parse(env.STAGERA_REDIRECT_URI);
+  const localHttp = callback?.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(callback.hostname);
+  if (!callback || (!localHttp && callback.protocol !== "https:") || callback.href !== callback.origin + "/oauth/callback") {
+    throw new Error("STAGERA_REDIRECT_URI must be https://your-host/oauth/callback. HTTP is allowed only on loopback.");
+  }
+  const port = env.PORT === undefined ? DEFAULT_PORT : Number(env.PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || (env.PORT !== undefined && !/^\d+$/.test(env.PORT))) {
+    throw new Error("PORT must be a whole number from 1 to 65535");
+  }
   return {
     port,
     apiBase: STAGERA_API_BASE,
@@ -131,7 +145,7 @@ export function hostedConfig(rootDir: string, env: {
     maxUpstreamBytes: MAX_UPSTREAM_BYTES,
     mode: "hosted",
     sessionSecret: env.STAGERA_SESSION_SECRET,
-    redirectUri: env.STAGERA_REDIRECT_URI,
-    clientId: env.STAGERA_CLIENT_ID,
+    redirectUri: callback.href,
+    clientId: env.STAGERA_CLIENT_ID.trim(),
   };
 }

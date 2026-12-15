@@ -1,74 +1,55 @@
-# This repo: the shop's own app on Stagera
+# Working on a shop's Stagera app
 
-Read this first, then `docs/ai-context.md` before you use any endpoint.
+Read [the API map](docs/ai-context.md) before choosing an endpoint and [the customization guide](docs/customize.md) before adding a page. Stagera stores the shop's jobs, gear, clients, crew and quotes. The starter supplies a React UI and a Node server that handles sign-in and forwards authorized requests.
 
-## What Stagera is
+## Start safely
 
-Stagera runs the business side of an AV, lighting or event production shop: jobs, quotes, invoices, crew scheduling, gear and trucks. Stagera keeps the data and the rules. This repo is the shop's own app on top of it: pages and tools the shop wants that Stagera does not have yet. 
+Use Node 24.15.0 from `.nvmrc`. Supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Install with `npm ci`.
 
-It can run in two modes:
-- **Local mode**: runs only on the owner's computer, signed in to Stagera as an admin. Allows read and write actions.
-- **Hosted mode**: deployed to a server for the whole crew. Hosted mode is read-only (actions are blocked). Staff and crew sign in with their own Stagera logins and see only what their role allows.
+- **Fake**. `npm run dev:fake` runs the sample shop locally with in-memory saves. Restart to reset. Build and verify here. No Stagera account or MCP connection is required.
+- **Local**. The shop owner runs `npm run dev` in their own terminal to connect as an admin. The API session mode is `live`. The server keeps the sign-in outside the repository.
+- **Hosted**. A single Node process serves the built app for staff. Each person signs in separately. Hosted mode is read-only and the server blocks actions. See [setup and limits](README.md#host-a-read-only-app-for-staff).
 
-## Words
+Never run `npm run dev` yourself, never open the one-time link printed at launch and never call the real server's `/api`. That link stays usable for the run. Faking a terminal to get it is forbidden. Never read, print or copy the session folder. Never place a token, key or secret in browser code, source control, logs or chat. Report sign-in errors by code. Do not edit `server/` or the sign-in flow to get past a refusal.
 
-| The shop says | The API calls it |
+## Shop terms
+
+| What people say | API term |
 | --- | --- |
-| Job, show, gig | event (`/events`, also `/jobs`) |
-| Crew spot, position | shift role slot (`/shift_role_slots`) |
-| Booking someone | a slot candidate; the change is the `crew.assign` action |
-| Call time | `call_time` on a slot (a timestamp) |
-| Load in, load out, show times | `load_in_*`, `load_out_*`, `event_start_time` on the event (wall-clock times, no zone) |
-| Gear | equipment (`/equipment`) |
-| Gear on a job, a hold | equipment reservation (`/equipment_reservations`) |
-| Checked out, out on a job | reservation status `checked_out` |
-| Pull sheet | pick list (`/pick_lists`) |
-| Case, kit | kit (`/kits`) |
-| Truck | vehicle (`/vehicles`) |
-| Client | client (`/clients`) |
+| Job, show, gig | Event, `/events` |
+| Crew spot, position | Shift role slot, `/shift_role_slots` |
+| Book a crew member | Slot candidate, `crew.assign` |
+| Call time | `call_time`, a timestamp |
+| Load in, load out, show | `load_in_*`, `load_out_*`, `event_start_time` on the event |
+| Gear, hold | `/equipment`, `/equipment_reservations` |
+| Out on a job | Reservation status `checked_out` |
+| Pull sheet | `/pick_lists` |
+| Case, kit, truck | `/kits` and `/vehicles` |
+| Client, quote | `/clients` and `/quotes` |
 
-Times: show clock times the way people say them (8:00 AM), in the shop's time zone from `GET /account_settings` (`timezone`). `useShop()` gives you the zone and the shop name.
+Use `useShop()` and `src/lib/dates.ts` to format timestamps in the shop's time zone. Keep event wall-clock times and calendar dates unchanged.
 
-## How this repo is laid out
+## Add a page in five steps
 
-- `server/`: the Node server supporting both local and hosted modes. Sign-in, the read proxy, and the page guard.
-- `server/modes/`: `local.ts` and `hosted.ts` providing the `SessionManager` interface. Local keeps tokens on disk outside the repo. Hosted keeps them server-side (in-memory) tied to an encrypted, signed session cookie.
-- `stagera.actions.json`: the actions this app may run in local mode.
-- `src/lib/api.ts`: `stageraGet` (typed reads), `stageraGetAs` (reads the spec leaves untyped), `readAllPages` (cursor pages).
-- `src/lib/actions.tsx`: `describe`, `prepare`, `execute` and `<ConfirmAction>`.
-- `src/components/AssignCrew.tsx`: one complete change (pick, prepare, show, confirm).
-- `src/pages/`: one file per page. `src/routes.tsx`: the list of pages.
-- `src/copy.ts`: every word a page shows.
-- `src/api/schema.d.ts`: generated types (`npm run gen:api`). `src/api/shapes.ts`: hand-written types for replies the spec does not describe.
-- `spec/openapi.json` and `spec/actions.json`: the pinned Stagera spec and action list.
-- `tests/`: Vitest. `tests/fakes/` has a fake Stagera, also used by `npm run dev:fake`.
+1. Check the documented endpoint, filters and access. `src/api/schema.d.ts` is generated from `spec/openapi.json`. `src/api/shapes.ts` fills gaps and describes the hosted-only `GET /me`. Never invent fields or filters.
+2. Add a failing test with `installFakeApi`. See `tests/ui/workspace.test.tsx` for role fixtures. `tests/fakes/` also supplies the sample shop.
+3. Create a React page in `src/pages/`. Prefer `stageraGet`, `useRead` and `PagedList`. Use `stageraGetAs<T>` for documented hand-written shapes. Give independent sections their own loading, error and empty states. Show a permission message for 403. Never silently drop later pages.
+4. Register a typed route in `src/extensions.tsx`. See [the run sheet example](docs/customize.md#add-a-page-in-five-steps). Set branding and enabled areas in `src/starter.ts`. Built-ins live in `src/routes.tsx`, `src/pages/` and `src/features/`. Shared labels live in `src/copy.ts`.
+5. Verify in `npm run dev:fake`, then run `npm run check`. Confirm an unauthorized role neither sees the link nor triggers the read.
 
-## Rules
+Use `canView` and `hasScope` from `src/lib/access.ts`. Hosted identity includes `user_id`, `role`, `tier`, `capability_groups`, `scopes` and `sees_prices`. There is no display name. Basic crew may have only identity access. Check admin data permissions before requesting settings or crew calls. Avoid expanded reads in hosted mode. Navigation visibility cannot grant API permissions.
 
-- **Hosted mode is read-only**. Actions like `crew.assign` are blocked by the server and hidden in the UI. 
-- In local mode, every change goes prepare, show, confirm, execute. Call `prepare`, render `<ConfirmAction>`, and let the person click yes. The local server runs only a change it prepared itself, once, within five minutes, and only for actions on the allowlist. Only the code in `src/lib/actions.tsx` makes sure a person saw the summary and clicked yes. Never call the execute route any other way.
-- Add an action to `stagera.actions.json` only after the owner says yes to that action.
-- Never put a token, key or secret in the browser code, in the repo, or in a log. Never read, print or copy the session folder.
-- If something fails, stop and tell the owner the error code. Do not edit `server/` or the sign-in code to get past it.
-- Read `docs/ai-context.md` before guessing an endpoint. If a read is not there, it does not exist; ask the owner rather than inventing one.
-- Use `/me` to show the person's name and role. If a page gets a 403 `insufficient_scope`, show a clear "Your role cannot see this" state instead of an error.
-- Do not add a package without a reason; see "Before adding or updating a dependency" below.
-- No em dashes in code, comments or text.
-- Never run `npm run dev` yourself, never open the one-time link it prints, and never call `/api` on the real server yourself. The owner runs `npm run dev` in their own terminal. Build and test with `npm run dev:fake` and the tests. Faking a terminal to get it is forbidden.
+## Changes require review and confirmation
 
-## Before adding or updating a dependency
+- The local default in `stagera.actions.json` is `crew.assign` only. Ask the shop owner before enabling each additional action. `event.create`, `equipment.update` and `quote.create` are opt-in. Fake mode simulates all four. No automatic sending, reserving gear or invoice actions.
+- Check `useShop().enabledActions`. Follow `src/components/AssignCrew.tsx`. Call `prepare`, show the summary and warnings with `ConfirmAction`, then let the person decide. Only the code in `src/lib/actions.tsx` checks that the change was shown and confirmed. Never call the execute route directly.
+- The server restricts execution to a prepared, enabled change, once, within five minutes or the earlier upstream expiry. If the outcome is uncertain, check Stagera before another attempt. Never retry an uncertain write automatically.
+- Never use a separate MCP connection for writes. Confirm with the owner before adding behavior involving external recipients, tax, pay, invoices or payments.
+- Local sign-in lives in `server/auth.ts`. `server/modes/hosted.ts` holds hosted tokens and pending sign-ins in memory, with signed opaque references in cookies. See `server/app.ts` for request checks and permissions.
 
-1. Ask the owner, and say why.
-2. Pin an exact version published at least seven days ago (`npm view <package> time --json`).
-3. Install with `npm install --before=<a date at least seven days back>` so the packages it pulls in are old enough too.
-4. Run `npm run check:deps` and `npm run check:ages`.
+## Maintenance
 
-## Commands
-
-Node 22.12 or newer.
-
-- `npm run dev`: the real app in local mode at http://127.0.0.1:8719, for the owner to run in their own terminal.
-- `npm run dev:fake`: the same app with made-up data and no sign-in, to see a page before connecting.
-- `npm run check`: typecheck, lint, dependency check, tests and build.
-- `npm run build` and `npm start`: runs the built app (starts in hosted mode if `STAGERA_CLIENT_ID` is present, or local otherwise).
-- `npm run gen:api -- --fetch`: pull Stagera's latest spec and regenerate the types. Then `npm run gen:context`.
+- `npm run check` runs type checking, lint, dependency resolution, tests and build. The host runs `npm run build` then `npm start` with hosted configuration.
+- `npm run gen:api` regenerates types from the pinned spec. `npm run gen:context` regenerates the API map and `llms.txt`. Only refresh a pinned spec deliberately.
+- Before adding or updating a dependency, ask the owner and explain why. Pin an exact version published at least seven days ago. Check `npm view <package> time --json` and install with `npm install --before=<date>` using a date at least seven days back. Run `npm run check:deps` and `npm run check:ages`.
+- Avoid em dashes in code, comments and text.

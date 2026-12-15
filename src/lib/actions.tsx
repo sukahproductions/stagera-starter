@@ -10,7 +10,7 @@
 // ConfirmAction, or was not clicked through. The local server adds a second
 // lock: it only executes a change it prepared itself, once, within five
 // minutes, with exactly the input that was prepared.
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import catalog from "../../spec/actions.json";
 import { copy, errorCopy } from "../copy";
 import { checked, StageraError, starterFetch } from "./api";
@@ -44,6 +44,22 @@ export function describe(name: string): ActionInfo | null {
 
 /** Inputs for the actions this starter uses. Others take a plain object; see docs/ai-context.md. */
 export type KnownActionInputs = {
+  "equipment.update": { id: string; daily_rate: number };
+  "quote.create": {
+    title: string;
+    event_id: string;
+    client_id?: string;
+    notes?: string;
+    line_items: {
+      description: string;
+      item_type: "equipment" | "crew" | "service";
+      equipment_id?: string;
+      quantity: number;
+      unit_price: number;
+      rate_type: "per_day";
+      factor: number;
+    }[];
+  };
   "crew.assign": {
     slot_id: string;
     crew_member_id: string;
@@ -63,6 +79,7 @@ export type Prepared = Readonly<{
   target: Readonly<Record<string, unknown>>;
   /** What will change: recipients, amounts, before and after. */
   changes: Readonly<Record<string, unknown>>;
+  details: Readonly<Record<string, unknown>>;
   expiresAt: string;
   info: ActionInfo | null;
 }>;
@@ -93,20 +110,37 @@ export async function prepare<N extends string>(name: N, input: InputFor<N>): Pr
     prepared_id: string;
     action: string;
     expires_at: string;
-    preview: { summary?: unknown; warnings?: unknown; target?: unknown; changes?: unknown } | null;
+    preview: Record<string, unknown> | null;
   };
   const record = (value: unknown): Record<string, unknown> =>
     value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  const warnings = Array.isArray(body.preview?.warnings)
-    ? body.preview.warnings.filter((w): w is string => typeof w === "string")
-    : [];
+  const { summary, target, changes, warnings, ...extra } = body?.preview ?? {};
+  if (typeof summary !== "string" || !summary.trim() || !body?.prepared_id || body.action !== name) {
+    throw new StageraError(502, "invalid_preview", "Stagera did not provide a complete preview. No change was made.");
+  }
+  if (name === "quote.create") {
+    const lines = record(changes).line_items;
+    if (!Array.isArray(lines) || !lines.length || lines.some((raw: unknown) => {
+      const line = record(raw);
+      return typeof line.description !== "string" || !line.description.trim() ||
+        !Number.isFinite(line.unit_price) || !Number.isFinite(line.quantity) || !Number.isFinite(line.factor);
+    }) || !Number.isFinite(record(extra.amounts).total_amount)) {
+      throw new StageraError(502, "invalid_preview", "Stagera did not return complete lines and totals. No draft was created.");
+    }
+  }
+  // Keep all populated preview fields, including recipients, amounts,
+  // status transitions and irreversible effects. Some actions add checks.
+  const details = Object.fromEntries(Object.entries(extra).filter(([, value]) =>
+    value != null && (typeof value !== "object" || Object.keys(value).length > 0),
+  ));
   const prepared: Prepared = Object.freeze({
     preparedId: body.prepared_id,
     action: body.action,
-    summary: typeof body.preview?.summary === "string" ? body.preview.summary : name,
-    warnings: Object.freeze(warnings),
-    target: Object.freeze({ ...record(body.preview?.target) }),
-    changes: Object.freeze({ ...record(body.preview?.changes) }),
+    summary,
+    warnings: Object.freeze(Array.isArray(warnings) ? warnings.map((w: unknown) => typeof w === "string" ? w : JSON.stringify(w)) : []),
+    target: Object.freeze({ ...record(target) }),
+    changes: Object.freeze({ ...record(changes) }),
+    details: Object.freeze(details),
     expiresAt: body.expires_at,
     info: describe(name),
   });
@@ -120,19 +154,28 @@ export async function execute(prepared: Prepared): Promise<ActionResult> {
   if (!shown.has(prepared)) throw new ConfirmGateError("not_shown");
   if (!confirmed.has(prepared)) throw new ConfirmGateError("not_confirmed");
   used.add(prepared);
-  const response = await starterFetch("/api/actions/execute", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prepared_id: prepared.preparedId }),
-  });
-  const body = await checked(response);
-  return { status: response.status, body };
+  try {
+    const response = await starterFetch("/api/actions/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prepared_id: prepared.preparedId }),
+    });
+    const body = await checked(response);
+    if (!body || typeof body !== "object" || "error" in body) throw new Error("Incomplete answer");
+    return { status: response.status, body };
+  } catch (err) {
+    if (err instanceof StageraError && err.status >= 400 && err.status < 500) throw err;
+    throw new StageraError(504, "outcome_unknown", copy.errors.outcome_unknown);
+  }
 }
 
 type Props = {
   prepared: Prepared;
   onDone: (result: ActionResult) => void;
   onCancel: () => void;
+  onUncertain?: () => void;
+  onRejected?: (message: string) => void;
+  onBusy?: (busy: boolean) => void;
 };
 
 function label(key: string): string {
@@ -176,14 +219,36 @@ function Fields({ record, depth = 0 }: { record: Readonly<Record<string, unknown
   );
 }
 
+/** Only values returned by Stagera belong in the final review. */
+function QuoteChanges({ changes }: { changes: Prepared["changes"] }) {
+  const lines = Array.isArray(changes.line_items) ? changes.line_items : [];
+  return <>
+    {lines.map((raw: unknown, index) => {
+      const line = raw as Record<string, unknown>;
+      return <div key={index} className="flex flex-wrap justify-between gap-2 border-b border-slate-200 py-2 text-sm">
+        <strong>{String(line.description)}</strong>
+        <span>{String(line.quantity)} × {String(line.factor)} days × {String(line.unit_price)}</span>
+      </div>;
+    })}
+    {typeof changes.notes === "string" && <p className="mt-2 whitespace-pre-wrap">{changes.notes}</p>}
+    <details className="my-3">
+      <summary className="cursor-pointer text-sm text-blue-700">Full prepared changes</summary>
+      <Fields record={changes} />
+    </details>
+  </>;
+}
+
 /** Shows the prepared summary and asks for an explicit yes before anything changes. */
-export function ConfirmAction({ prepared, onDone, onCancel }: Props) {
+export function ConfirmAction({ prepared, onDone, onCancel, onUncertain, onRejected, onBusy }: Props) {
   const genuine = issued.has(prepared);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+  const quote = prepared.action === "quote.create";
+  const total = quote ? (prepared.details?.amounts as { total_amount?: number } | undefined)?.total_amount : undefined;
 
-  useEffect(() => {
+  // Register the committed summary before its buttons can receive a click.
+  useLayoutEffect(() => {
     if (!genuine) return;
     shown.add(prepared);
     return () => {
@@ -200,16 +265,24 @@ export function ConfirmAction({ prepared, onDone, onCancel }: Props) {
   }
 
   const yes = () => {
-    if (busy) return;
+    if (busy || used.has(prepared)) return;
     setBusy(true);
+    onBusy?.(true);
     setError(null);
     confirmed.add(prepared);
-    execute(prepared).then(onDone, (err: unknown) => {
+    execute(prepared).then((result) => {
+      onBusy?.(false);
+      onDone(result);
+    }, (err: unknown) => {
       setBusy(false);
+      onBusy?.(false);
       // The change was sent or refused; it cannot be sent again from here.
       setFinished(true);
       const code = err instanceof StageraError || err instanceof ConfirmGateError ? err.code : "unknown";
-      setError(errorCopy(code) ?? (err instanceof StageraError ? err.message : copy.unknownError));
+      const message = errorCopy(code) ?? (err instanceof StageraError ? err.message : copy.unknownError);
+      if (code === "outcome_unknown") onUncertain?.();
+      else onRejected?.(message);
+      setError(message);
     });
   };
 
@@ -240,9 +313,13 @@ export function ConfirmAction({ prepared, onDone, onCancel }: Props) {
       {Object.keys(prepared.changes).length > 0 && (
         <div className="mt-3">
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">{copy.confirm.whatChanges}</p>
-          <Fields record={prepared.changes} />
+          {prepared.action === "quote.create" ? <QuoteChanges changes={prepared.changes} /> : <Fields record={prepared.changes} />}
         </div>
       )}
+      {Object.keys(prepared.details).length > 0 && <div className="mt-3"><Fields record={prepared.details} /></div>}
+      {typeof total === "number" && <p className="flex justify-between border-t border-slate-200 pt-3 text-lg font-semibold">
+        Draft total <span>{total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+      </p>}
       <p className="mt-2 text-xs text-neutral-500">{copy.confirm.expires}</p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-red-700">
@@ -263,7 +340,7 @@ export function ConfirmAction({ prepared, onDone, onCancel }: Props) {
           disabled={busy || used.has(prepared)}
           className="bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
         >
-          {busy ? copy.confirm.working : copy.confirm.yes}
+          {busy ? copy.confirm.working : quote ? "Save draft" : copy.confirm.yes}
         </button>
         <button type="button" onClick={no} disabled={busy} className="px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-100">
           {copy.confirm.no}

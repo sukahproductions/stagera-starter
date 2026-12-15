@@ -51,4 +51,15 @@ export type Reservation = components["schemas"]["EquipmentReservation"] & {
 
 export type CrewMember = components["schemas"]["CrewMember"];
 
-export type Me = { data: { user: { id: string; name: string }; role: string; tier: number; capability_groups: string[]; scopes: string[]; sees_prices: boolean } };
+/** GET /me in hosted mode. There is no display name in this response. */
+export type Me = {
+  data: {
+    user_id: string;
+    organization_id: string;
+    role: string;
+    tier: number;
+    capability_groups: string[];
+    scopes: string[];
+    sees_prices: boolean;
+  };
+};

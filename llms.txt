@@ -1,19 +1,24 @@
 # Stagera starter app
 
-> A shop's own app on Stagera's backend. It runs on the shop's computer, signed in as a Stagera admin, and reads and changes Stagera data through Stagera's API.
+> Build pages for jobs, inventory and quotes. Start with `npm ci` and `npm run dev:fake`. Sample saves reset on restart.
 
-Built against Stagera Public API 2.88.0 (133 reads, 185 actions). Every change is prepared, shown to the person, confirmed, then executed.
+Local mode allows changes from the owner-approved allowlist after explicit confirmation. Hosted mode is read-only.
 
 ## Start here
-- [CLAUDE.md](CLAUDE.md): what Stagera is, the words shops use, how this repo is laid out, how to add a page, and the rules.
-- [docs/ai-context.md](docs/ai-context.md): every read and action, grouped by area. Read it before guessing an endpoint.
-- [PROMPT.md](PROMPT.md): the setup prompt for Claude Code.
+- [README.md](README.md) for setup, modes and permissions.
+- [CLAUDE.md](CLAUDE.md) for contributor rules and shop vocabulary.
+- [docs/customize.md](docs/customize.md) to add a page or job section.
+- [docs/ai-context.md](docs/ai-context.md) for the pinned API and hosted identity.
+- [PROMPT.md](PROMPT.md) for an optional setup prompt.
 
 ## Code
-- [src/lib/api.ts](src/lib/api.ts): typed reads through the local server.
-- [src/lib/actions.tsx](src/lib/actions.tsx): describe, prepare, confirm and execute.
-- [src/routes.tsx](src/routes.tsx): the list of pages.
+- [src/starter.ts](src/starter.ts) for branding, navigation and tools.
+- [src/extensions.tsx](src/extensions.tsx) for typed pages and job sections.
+- [src/lib/access.ts](src/lib/access.ts) for roles, scopes and area visibility.
+- [src/lib/api.ts](src/lib/api.ts) for typed reads and pagination.
+- [src/lib/actions.tsx](src/lib/actions.tsx) for preparing and confirming changes.
+- [src/routes.tsx](src/routes.tsx) for built-in pages.
 
-## Optional
-- [spec/openapi.json](spec/openapi.json): the pinned Stagera API spec.
-- [spec/actions.json](spec/actions.json): the pinned action list with permissions and flags.
+## Reference
+- [spec/openapi.json](spec/openapi.json) for the pinned Stagera API spec.
+- [spec/actions.json](spec/actions.json) for the action list with permissions and flags.

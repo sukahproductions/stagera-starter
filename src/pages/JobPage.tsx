@@ -1,137 +1,188 @@
-// Job: one job's schedule, crew and gear, and one real change behind the
-// confirm step (assign a crew member to an open spot: src/components/AssignCrew.tsx).
-// Reads: GET /events/{id}, GET /shift_role_slots?event_id=, and
-// GET /equipment_reservations?event_id=&expand=equipment.
+// Each section loads separately. A denied warehouse read cannot hide the schedule.
 import { useState } from "react";
 import type { Job, Reservation, SlotsForJob } from "../api/shapes";
 import { AssignCrew } from "../components/AssignCrew";
+import { PagedList } from "../components/PagedList";
 import { Empty, ErrorState, Loading, SectionTitle } from "../components/States";
 import { copy } from "../copy";
-import { readAllPages, stageraGet, stageraGetAs } from "../lib/api";
+import { jobSections } from "../extensions";
+import { canView } from "../lib/access";
+import { readAllPages, stageraGet, stageraGetAs, type CursorPage } from "../lib/api";
 import { clockTime, dayLabel, wallTime } from "../lib/dates";
 import { Link } from "../lib/router";
 import { useShop } from "../lib/shop";
 import { useRead } from "../lib/useRead";
+import { QuoteLink } from "./JobsPage";
 
-type Page<T> = { data: T[]; pagination?: { next_cursor?: string | null; has_more?: boolean } };
-
-async function loadJob(id: string) {
-  const [job, slots, gear] = await Promise.all([
-    stageraGet("/events/{id}", { params: { id } }),
-    stageraGetAs<SlotsForJob>("/shift_role_slots", { query: { event_id: id } }),
-    readAllPages((cursor) =>
-      stageraGetAs<Page<Reservation>>("/equipment_reservations", {
-        query: { event_id: id, expand: "equipment", limit: 100, cursor },
-      }),
-    ),
-  ]);
-  return { job: (job as { data: Job }).data, slots: slots.data, gear };
+function Client({ id }: { id: string }) {
+  const read = useRead(() => stageraGet("/clients/{id}", { params: { id } }), [id]);
+  if (read.status === "loading") return <Loading label={copy.clients.loading} />;
+  if (read.status === "error") return <ErrorState error={read.error} onRetry={read.reload} />;
+  const client = read.data.data;
+  return (
+    <section>
+      <SectionTitle>{copy.job.client}</SectionTitle>
+      <div className="px-4 py-3">
+        <strong>{client.name || copy.clients.untitled}</strong>
+        <p>{[client.email, client.phone].filter(Boolean).join(" · ")}</p>
+      </div>
+    </section>
+  );
 }
 
-function ScheduleRow({ label, day, from, to }: { label: string; day: string | null | undefined; from?: string | null; to?: string | null }) {
-  const start = wallTime(from);
-  const end = wallTime(to);
-  if (!day && !start) return null;
-  const when = [dayLabel(day), start && end ? `${start} to ${end}` : start].filter(Boolean).join(" ");
+function SavedQuotes({ id }: { id: string }) {
+  // GET /quotes has no event_id filter. Keep paging explicit to avoid downloading
+  // a shop's entire sales history each time someone opens a job.
   return (
-    <li className="flex gap-3 border-b border-neutral-100 px-4 py-2 text-sm">
-      <span className="w-24 shrink-0 text-neutral-500">{label}</span>
-      <span className="text-neutral-900">{when}</span>
-    </li>
+    <section>
+      <SectionTitle>{copy.job.savedQuotes}</SectionTitle>
+      <PagedList
+        load={(cursor) => stageraGet("/quotes", { query: { limit: 100, cursor } })}
+        loading={copy.job.loadingQuotes}
+        empty={copy.job.emptyQuotes}
+      >
+        {(rows) => {
+          const matches = rows.filter((quote) => quote.event_id === id);
+          if (!matches.length) return <Empty label={copy.job.unmatchedQuotes} />;
+          return (
+            <ul>
+              {matches.map((quote, i) => {
+                const title = [quote.quote_number, quote.title].filter(Boolean).join(" · ") || copy.job.untitledQuote;
+                return (
+                  <li key={quote.id ?? i} className="flex justify-between gap-4 border-b border-neutral-100 px-4 py-3">
+                    {quote.id ? <Link className="starter-link" to={`/quotes?quote_id=${encodeURIComponent(quote.id)}`}>{title}</Link> : title}
+                    <span>{quote.status?.replaceAll("_", " ")}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        }}
+      </PagedList>
+    </section>
+  );
+}
+
+function Schedule({ job }: { job: Job }) {
+  const entries = [
+    [copy.job.loadIn, job.load_in_date, job.load_in_start_time, job.load_in_end_time],
+    [copy.job.show, job.event_date ?? job.start_date, job.event_start_time, job.event_end_time],
+    [copy.job.loadOut, job.load_out_date, job.load_out_start_time, job.load_out_end_time],
+  ].filter(([, day, from]) => day || from);
+  if (!entries.length) return <Empty label={copy.job.noSchedule} />;
+  return (
+    <ul>
+      {entries.map(([label, day, from, to]) => (
+        <li key={label} className="flex gap-3 border-b border-neutral-100 px-4 py-3">
+          <span className="w-24 shrink-0 text-neutral-600">{label}</span>
+          <span>{[dayLabel(day), [wallTime(from), wallTime(to)].filter(Boolean).join(" to ")].filter(Boolean).join(" ")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Crew({ id }: { id: string }) {
+  const shop = useShop();
+  const [assigned, setAssigned] = useState(false);
+  const read = useRead(() => stageraGetAs<SlotsForJob>("/shift_role_slots", { query: { event_id: id } }), [id]);
+  const slots = read.status === "ready" ? read.data.data.filter((slot) => slot.status !== "cancelled") : [];
+  return (
+    <>
+      <SectionTitle>{copy.job.crew}</SectionTitle>
+      {assigned && <p role="status" className="px-4 py-3 text-[var(--ok)]">{copy.job.assigned}</p>}
+      {read.status === "loading" && <Loading label={copy.job.loading} />}
+      {read.status === "error" && <ErrorState error={read.error} onRetry={read.reload} />}
+      {read.status === "ready" && !slots.length && <Empty label={copy.job.noCrew} />}
+      <ul>
+        {slots.map((slot) => (
+          <li key={slot.id} className="border-b border-neutral-100 px-4 py-3">
+            <div className="flex justify-between gap-3">
+              <strong>{slot.role_name}</strong>
+              <span>{clockTime(slot.call_time, shop.timezone) ?? copy.today.noCall}</span>
+            </div>
+            {slot.candidates.map((c) => (
+              <p key={c.candidate_id}>
+                {c.crew_member.name}
+                {c.status !== "confirmed" && <span className="text-neutral-600"> ({c.status})</span>}
+              </p>
+            ))}
+            {slot.is_open && (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <span>{copy.job.open(slot.open_positions)}</span>
+                <AssignCrew slot={slot} onAssigned={() => { setAssigned(true); read.reload(); }} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Equipment({ id }: { id: string }) {
+  const shop = useShop();
+  const expand = shop.mode === "hosted" ? undefined : "equipment";
+  const read = useRead(() => readAllPages((cursor) =>
+    stageraGetAs<CursorPage<Reservation>>("/equipment_reservations", {
+      query: { event_id: id, expand, limit: 100, cursor },
+    })), [id, expand]);
+  return (
+    <>
+      <SectionTitle>{copy.job.gear}</SectionTitle>
+      {read.status === "loading" && <Loading label={copy.gear.loading} />}
+      {read.status === "error" && <ErrorState error={read.error} onRetry={read.reload} />}
+      {read.status === "ready" && (read.data.length === 0 ? <Empty label={copy.job.noGear} /> : (
+        <ul>
+          {read.data.map((row) => (
+            <li key={row.id} className="flex justify-between gap-3 border-b border-neutral-100 px-4 py-3">
+              <span className="break-all">{row.equipment?.name ?? row.equipment_id}</span>
+              <span className="text-neutral-600">{copy.job.qty(row.quantity)} {row.reservation_status?.replaceAll("_", " ")}</span>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </>
   );
 }
 
 export function JobPage({ id }: { id: string }) {
   const shop = useShop();
-  const [notice, setNotice] = useState<string | null>(null);
-  const read = useRead(() => loadJob(id), [id]);
-
-  let body;
-  if (read.status === "loading") body = <Loading label={copy.job.loading} />;
-  else if (read.status === "error") body = <ErrorState error={read.error} onRetry={read.reload} />;
-  else {
-    const { job, slots, gear } = read.data;
-    const live = slots.filter((slot) => slot.status !== "cancelled");
-    body = (
-      <div>
-        <div className="px-4 pt-4">
-          <h1 className="text-lg font-semibold text-neutral-900">{job.name}</h1>
-          <p className="text-sm text-neutral-500">{[job.event_number, job.status_label, job.venue].filter(Boolean).join(" . ")}</p>
-        </div>
-
-        <SectionTitle>{copy.job.schedule}</SectionTitle>
-        <ul>
-          <ScheduleRow label={copy.job.loadIn} day={job.load_in_date} from={job.load_in_start_time} to={job.load_in_end_time} />
-          <ScheduleRow label={copy.job.show} day={job.event_date ?? job.start_date} from={job.event_start_time} to={job.event_end_time} />
-          <ScheduleRow label={copy.job.loadOut} day={job.load_out_date} from={job.load_out_start_time} to={job.load_out_end_time} />
-        </ul>
-
-        <SectionTitle>{copy.job.crew}</SectionTitle>
-        {live.length === 0 ? (
-          <Empty label={copy.job.noCrew} />
-        ) : (
-          <ul>
-            {live.map((slot) => (
-              <li key={slot.id} className="border-b border-neutral-100 px-4 py-2 text-sm">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium text-neutral-900">{slot.role_name}</span>
-                  <span className="text-neutral-500">{clockTime(slot.call_time, shop.timezone) ?? copy.today.noCall}</span>
-                </div>
-                {slot.candidates.map((c) => (
-                  <p key={c.candidate_id} className="text-neutral-900">
-                    {c.crew_member.name}
-                    {c.status !== "confirmed" && <span className="text-neutral-500"> ({c.status})</span>}
-                  </p>
-                ))}
-                {slot.is_open && (
-                  <div className="mt-1 flex items-center gap-3">
-                    <span className="text-[var(--accent)]">{copy.job.open(slot.open_positions)}</span>
-                    <AssignCrew
-                      slot={slot}
-                      onAssigned={() => {
-                        setNotice(copy.job.assigned);
-                        read.reload();
-                      }}
-                    />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <SectionTitle>{copy.job.gear}</SectionTitle>
-        {gear.length === 0 ? (
-          <Empty label={copy.job.noGear} />
-        ) : (
-          <ul>
-            {gear.map((row) => (
-              <li key={row.id} className="flex justify-between gap-3 border-b border-neutral-100 px-4 py-2 text-sm">
-                <span className="text-neutral-900">{row.equipment?.name ?? row.equipment_id}</span>
-                <span className="text-neutral-500">
-                  {copy.job.qty(row.quantity)} {row.reservation_status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    );
-  }
-
+  const read = useRead(() => stageraGet("/events/{id}", { params: { id } }), [id]);
+  const job = read.status === "ready" ? read.data.data : null;
   return (
-    <div>
-      <div className="px-4 pt-3">
-        <Link to="/" className="text-sm text-neutral-500 hover:text-neutral-900">
-          {copy.job.back}
-        </Link>
-      </div>
-      {notice && (
-        <p role="status" className="mx-4 mt-3 border-l-2 border-[var(--accent)] bg-neutral-50 px-3 py-2 text-sm text-neutral-900">
-          {notice}
-        </p>
+    <>
+      <div className="mt-6"><Link to="/jobs" className="starter-link">{copy.job.back}</Link></div>
+      {read.status === "loading" && <Loading label={copy.job.loading} />}
+      {read.status === "error" && <ErrorState error={read.error} onRetry={read.reload} />}
+      {job && (
+        <>
+          <div className="starter-heading">
+            <div>
+              <h1 className="starter-title">{job.name}</h1>
+              <p>{[job.event_number, job.status_label, job.venue].filter(Boolean).join(" · ")}</p>
+            </div>
+            {canView(shop, "pullSheets") && (
+              <Link className="starter-button" to={`/pull-sheets?event_id=${encodeURIComponent(id)}`}>{copy.pull.title}</Link>
+            )}
+            {canView(shop, "quotes") && <QuoteLink id={id} name={job.name || copy.jobs.untitled} />}
+          </div>
+          <div className="starter-surface pb-4">
+            {job.client_id && canView(shop, "clients") && <Client id={job.client_id} />}
+            <SectionTitle>{copy.job.schedule}</SectionTitle>
+            <Schedule job={job} />
+            {canView(shop, "quotes") && <SavedQuotes key={`quotes-${id}`} id={id} />}
+            {canView(shop, "today") && <Crew key={`crew-${id}`} id={id} />}
+            {canView(shop, "gear") && <Equipment id={id} />}
+            {jobSections.filter((section) => section.visible(shop, job)).map(({ id: sectionId, title, component: Section }) => (
+              <section key={sectionId}>
+                <SectionTitle>{title}</SectionTitle>
+                <div className="break-words px-4 py-3"><Section job={job} /></div>
+              </section>
+            ))}
+          </div>
+        </>
       )}
-      {body}
-    </div>
+    </>
   );
 }

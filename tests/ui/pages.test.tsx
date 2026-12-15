@@ -11,6 +11,7 @@ import { JobPage } from "../../src/pages/JobPage";
 import { TodayPage } from "../../src/pages/TodayPage";
 import { installFakeApi, SERVER_ERROR, type FakeBrowserApi } from "../fakes/fake-browser-api";
 import {
+  confirmedAssign,
   CREW_ID,
   crewMembers,
   emptyPage,
@@ -37,7 +38,7 @@ afterEach(() => {
 
 function renderWithShop(page: ReactElement) {
   return render(
-    <ShopProvider value={{ name: SHOP.name, timezone: SHOP.timezone, now: () => NOW, mode: "live" }}>{page}</ShopProvider>,
+    <ShopProvider value={{ name: SHOP.name, timezone: SHOP.timezone, now: () => NOW, mode: "live", enabledActions: ["crew.assign"] }}>{page}</ShopProvider>,
   );
 }
 
@@ -64,7 +65,7 @@ describe("Today", () => {
     expect(screen.getByText(copy.today.todayHeading)).toBeTruthy();
     expect(screen.getByText(copy.today.tomorrowHeading)).toBeTruthy();
     expect(screen.getByText("Winter Market")).toBeTruthy();
-    expect(screen.getByText("Avery Lane")).toBeTruthy();
+    expect(await screen.findByText("Avery Lane")).toBeTruthy();
     expect(screen.getAllByText(/8:00 AM/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/10:30 AM/).length).toBeGreaterThan(0);
     expect(screen.getByText(copy.today.openSpots(2))).toBeTruthy();
@@ -93,6 +94,7 @@ describe("Job", () => {
     [`GET /api/stagera/events/${EVENT_ID}`]: { body: eventDetail },
     "GET /api/stagera/shift_role_slots": { body: slotsForEvent },
     "GET /api/stagera/equipment_reservations": { body: gearForEvent },
+    "GET /api/stagera/quotes": { body: emptyPage },
   });
 
   it("shows loading", () => {
@@ -109,8 +111,8 @@ describe("Job", () => {
     expect(screen.getByText(/12:00 PM/)).toBeTruthy();
     expect(screen.getByText(copy.job.show)).toBeTruthy();
     expect(screen.getByText(/6:00 PM/)).toBeTruthy();
-    expect(screen.getByText("Avery Lane")).toBeTruthy();
-    expect(screen.getByText("Wedge monitor")).toBeTruthy();
+    expect(await screen.findByText("Avery Lane")).toBeTruthy();
+    expect(await screen.findByText("Wedge monitor")).toBeTruthy();
     const gearCall = api.callsTo("GET", "/api/stagera/equipment_reservations")[0];
     expect(gearCall?.url.searchParams.get("event_id")).toBe(EVENT_ID);
     expect(gearCall?.url.searchParams.get("expand")).toBe("equipment");
@@ -126,7 +128,7 @@ describe("Job", () => {
     });
     renderWithShop(<JobPage id={EVENT_ID} />);
     expect(await screen.findByText(copy.job.noCrew)).toBeTruthy();
-    expect(screen.getByText(copy.job.noGear)).toBeTruthy();
+    expect(await screen.findByText(copy.job.noGear)).toBeTruthy();
   });
 
   it("shows an error", async () => {
@@ -144,11 +146,11 @@ describe("Job", () => {
       ...ready(),
       "GET /api/stagera/crew_members": { body: crewMembers },
       "POST /api/actions/prepare": { status: 201, body: preparedAssign },
-      "POST /api/actions/execute": { status: 200, body: { data: { status: "assigned" } } },
+      "POST /api/actions/execute": confirmedAssign,
     });
     renderWithShop(<JobPage id={EVENT_ID} />);
     await screen.findByRole("heading", { name: "Harbor Gala" });
-    fireEvent.click(screen.getByRole("button", { name: copy.job.assign }));
+    fireEvent.click(await screen.findByRole("button", { name: copy.job.assign }));
     const picker = await screen.findByRole("combobox", { name: copy.job.pickCrew });
     expect(screen.queryByRole("option", { name: "Old Hand" })).toBeNull();
     fireEvent.change(picker, { target: { value: CREW_ID } });

@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("the app shell", () => {
   it("asks to connect when signed out", async () => {
-    api = installFakeApi({ "GET /api/session": { body: { signedIn: false, expiresAt: null } } });
+    api = installFakeApi({ "GET /api/session": { body: { signedIn: false, expiresAt: null, mode: "live" } } });
     render(<App />);
     const link = await screen.findByRole("link", { name: copy.signIn.button });
     expect(link.getAttribute("href")).toBe("/oauth/start");
@@ -28,14 +28,15 @@ describe("the app shell", () => {
 
   it("shows a sign-in problem passed back from the callback", async () => {
     window.history.replaceState(null, "", "/?signin_error=state_mismatch");
-    api = installFakeApi({ "GET /api/session": { body: { signedIn: false, expiresAt: null } } });
+    api = installFakeApi({ "GET /api/session": { body: { signedIn: false, expiresAt: null, mode: "live" } } });
     render(<App />);
     expect(await screen.findByText(copy.signIn.errors.state_mismatch)).toBeTruthy();
   });
 
   it("shows the shop name from Stagera and signs out", async () => {
+    window.history.replaceState(null, "", "/today");
     api = installFakeApi({
-      "GET /api/session": { body: { signedIn: true, expiresAt: Date.now() + 3_600_000 } },
+      "GET /api/session": { body: { signedIn: true, expiresAt: Date.now() + 3_600_000, mode: "live" } },
       "GET /api/stagera/account_settings": {
         body: { data: { company_name: "Fake Sound Co", timezone: "America/Chicago" } },
       },
@@ -53,7 +54,7 @@ describe("the app shell", () => {
   it("opens a job from its address", async () => {
     window.history.replaceState(null, "", "/jobs/not-a-real-id");
     api = installFakeApi({
-      "GET /api/session": { body: { signedIn: true, expiresAt: Date.now() + 3_600_000 } },
+      "GET /api/session": { body: { signedIn: true, expiresAt: Date.now() + 3_600_000, mode: "live" } },
       "GET /api/stagera/account_settings": {
         body: { data: { company_name: "Fake Sound Co", timezone: "America/Chicago" } },
       },
@@ -68,6 +69,7 @@ describe("the app shell", () => {
 // Second sabotage: drop the made-up data banner in src/App.tsx.
 describe("failures and modes", () => {
   it("offers a reconnect button that signs out only on click", async () => {
+    window.history.replaceState(null, "", "/today");
     api = installFakeApi({
       "GET /api/session": { body: { signedIn: true, expiresAt: Date.now() + 3_600_000, reconnect: true, mode: "live" } },
       "GET /api/stagera/account_settings": { body: { data: { company_name: "Fake Sound Co", timezone: "America/Chicago" } } },
@@ -96,6 +98,7 @@ describe("failures and modes", () => {
   });
 
   it("explains result_too_large in plain words", async () => {
+    window.history.replaceState(null, "", "/today");
     api = installFakeApi({
       "GET /api/session": { body: { signedIn: true, expiresAt: Date.now() + 3_600_000, reconnect: false, mode: "live" } },
       "GET /api/stagera/account_settings": { body: { data: { company_name: "Fake Sound Co", timezone: "America/Chicago" } } },

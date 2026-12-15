@@ -44,7 +44,8 @@ describe("sign-in with OAuth 2.1, PKCE and a loopback callback", () => {
 
     const session = await h.fetchApp("/api/session");
     const body = (await session.json()) as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(["expiresAt", "mode", "reconnect", "signedIn"]);
+    expect(Object.keys(body).sort()).toEqual(["enabledActions", "expiresAt", "mode", "reconnect", "signedIn"]);
+    expect(body.enabledActions).toEqual(["crew.assign"]);
     expect(body.mode).toBe("live");
     expect(body.reconnect).toBe(false);
     expect(body.signedIn).toBe(true);
@@ -98,6 +99,13 @@ describe("sign-in with OAuth 2.1, PKCE and a loopback callback", () => {
     const second = await fetch(callback, { redirect: "manual" });
     expect(await landing(second)).toBe("/?signin_error=state_mismatch");
     expect(h.auth.tokenRequests).toHaveLength(1);
+  });
+
+  it("cancels pending sign-ins when the user signs out", async () => {
+    const callback = await h.callbackUrl();
+    await h.fetchApp("/api/signout", { method: "POST" });
+    expect(await landing(await fetch(callback))).toBe("/?signin_error=state_mismatch");
+    expect(h.auth.tokenRequests).toHaveLength(0);
   });
 
   it("passes a denial back as a known code only", async () => {

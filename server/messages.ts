@@ -8,6 +8,9 @@ export const messages = {
   missing_starter_header: "Calls to /api need the X-Starter: 1 header. Use the helpers in src/lib.",
   foreign_origin: "Calls from other sites are refused.",
   signed_out: "Not signed in to Stagera. Open the app and connect again.",
+  session_changed: "Your sign-in changed. Reload the app before continuing.",
+  invalid_preview: "Stagera did not return a complete preview. No change was submitted.",
+  upstream_not_json: "Stagera did not return a valid response.",
   stagera_unavailable: "Stagera did not answer, try again.",
   reconnect_suggested: "Stagera has not answered for a while. Try again, or reconnect.",
   read_only_proxy:

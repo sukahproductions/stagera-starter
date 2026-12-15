@@ -1,116 +1,76 @@
-// The pattern to copy for a new change. Crew assign: pick an active crew
-// member for an open spot, prepare crew.assign, show Stagera's summary in
-// <ConfirmAction>, and change nothing until the person clicks yes.
-// The action must also be listed in stagera.actions.json.
+// Unmounting the picker on cancel also discards late responses from an old review.
 import { useState } from "react";
 import type { CrewMember, Slot } from "../api/shapes";
 import { copy } from "../copy";
 import { ConfirmAction, prepare, type Prepared } from "../lib/actions";
-import { readAllPages, StageraError, stageraGetAs } from "../lib/api";
-import { messageFor } from "./States";
+import { readAllPages, StageraError, stageraGetAs, type CursorPage } from "../lib/api";
 import { useShop } from "../lib/shop";
+import { useRead } from "../lib/useRead";
+import { Empty, ErrorState, Loading, messageFor } from "./States";
 
-type Page<T> = { data: T[]; pagination?: { next_cursor?: string | null; has_more?: boolean } };
+type Props = { slot: Slot; onAssigned: () => void };
 
-export function AssignCrew({ slot, onAssigned }: { slot: Slot; onAssigned: () => void }) {
+export function AssignCrew({ slot, onAssigned }: Props) {
+  const shop = useShop();
   const [open, setOpen] = useState(false);
-  const [crew, setCrew] = useState<CrewMember[] | null>(null);
+  if (shop.mode === "hosted" || !shop.enabledActions?.includes("crew.assign")) return null;
+  if (!open) {
+    return <button type="button" className="starter-link" onClick={() => setOpen(true)}>{copy.job.assign}</button>;
+  }
+  return <Picker key={slot.id} slot={slot} onAssigned={onAssigned} close={() => setOpen(false)} />;
+}
+
+async function loadCrew() {
+  const rows = await readAllPages((cursor) =>
+    stageraGetAs<CursorPage<CrewMember>>("/crew_members", { query: { limit: 100, cursor } }));
+  return rows.filter((member) => member.id && member.is_active);
+}
+
+function Picker({ slot, onAssigned, close }: Props & { close: () => void }) {
+  const crew = useRead(loadCrew, []);
   const [choice, setChoice] = useState("");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const shop = useShop();
 
-  const start = () => {
-    setOpen(true);
-    setProblem(null);
-    readAllPages((cursor) => stageraGetAs<Page<CrewMember>>("/crew_members", { query: { limit: 100, cursor } })).then(
-      (rows) => setCrew(rows.filter((member) => member.is_active)),
-      (err: unknown) => setProblem(err instanceof StageraError ? messageFor(err) : copy.unknownError),
-    );
-  };
-
-  const review = () => {
-    if (!choice) return;
+  async function review() {
+    if (!choice || busy) return;
     setBusy(true);
     setProblem(null);
-    prepare("crew.assign", { slot_id: slot.id, crew_member_id: choice }).then(
-      (result) => {
-        setBusy(false);
-        setPrepared(result);
-      },
-      (err: unknown) => {
-        setBusy(false);
-        setProblem(err instanceof StageraError ? messageFor(err) : copy.unknownError);
-      },
-    );
-  };
-
-  const close = () => {
-    setOpen(false);
-    setPrepared(null);
-    setChoice("");
-  };
-
-  if (shop.mode === "hosted") return null;
-
-  if (!open) {
-    return (
-      <button type="button" onClick={start} className="text-sm font-medium text-[var(--accent)] hover:underline">
-        {copy.job.assign}
-      </button>
-    );
+    try {
+      setPrepared(await prepare("crew.assign", { slot_id: slot.id, crew_member_id: choice }));
+    } catch (err) {
+      setProblem(err instanceof StageraError ? messageFor(err) : copy.unknownError);
+    } finally {
+      setBusy(false);
+    }
   }
 
+  if (prepared) {
+    return <ConfirmAction prepared={prepared} onDone={() => { close(); onAssigned(); }} onCancel={close} />;
+  }
   return (
-    <div className="mt-2 space-y-2">
-      {problem && (
-        <p role="alert" className="text-sm text-red-700">
-          {problem}
-        </p>
-      )}
-      {prepared ? (
-        <ConfirmAction
-          prepared={prepared}
-          onDone={() => {
-            close();
-            onAssigned();
-          }}
-          onCancel={close}
-        />
-      ) : crew === null ? (
-        !problem && <p className="text-sm text-neutral-500">{copy.job.loadingCrew}</p>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor={`crew-${slot.id}`} className="text-sm text-neutral-700">
-            {copy.job.pickCrew}
-          </label>
-          <select
-            id={`crew-${slot.id}`}
-            value={choice}
-            onChange={(event) => setChoice(event.target.value)}
-            className="border border-neutral-300 bg-white px-2 py-1 text-sm"
-          >
+    <div className="flex flex-wrap items-center gap-2">
+      {problem && <p role="alert" className="w-full text-red-700">{problem}</p>}
+      {crew.status === "loading" && <Loading label={copy.job.loadingCrew} />}
+      {crew.status === "error" && <ErrorState error={crew.error} onRetry={crew.reload} />}
+      {crew.status === "ready" && (crew.data.length ? (
+        <>
+          <label htmlFor={`crew-${slot.id}`}>{copy.job.pickCrew}</label>
+          <select className="starter-input" disabled={busy} id={`crew-${slot.id}`} value={choice} onChange={(e) => setChoice(e.target.value)}>
             <option value="">{copy.job.pickPlaceholder}</option>
-            {crew.map((member) => (
+            {crew.data.map((member) => (
               <option key={member.id} value={member.id}>
                 {`${member.first_name} ${member.last_name}`.trim()}
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={review}
-            disabled={!choice || busy}
-            className="bg-[var(--accent)] px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
-          >
+          <button type="button" className="starter-button" onClick={review} disabled={!choice || busy}>
             {busy ? copy.job.preparing : copy.job.review}
           </button>
-          <button type="button" onClick={close} className="px-2 py-1 text-sm text-neutral-700 hover:bg-neutral-100">
-            {copy.job.cancel}
-          </button>
-        </div>
-      )}
+        </>
+      ) : <Empty label={copy.job.noMembers} />)}
+      <button type="button" onClick={close} className="starter-link">{copy.job.cancel}</button>
     </div>
   );
 }

@@ -1,12 +1,14 @@
 // A fake Stagera Public API v2 for server tests. It checks the bearer token
 // against the fake authorization server, records every request it receives,
-// and implements one action (crew.assign) with the real prepare and execute
+// and implements the demo actions with the real prepare and execute
 // contract: a 43 character confirmation token, a five minute window, and
 // X-Stagera-Confirmation plus Idempotency-Key on execute.
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fakeShopRead } from "./fake-shop";
+import { createShop } from "./shop-data";
+import { prepareFakeAction, type FakeChange } from "./shop-actions";
 
 export const FAKE_API_BASE_PATH = "/functions/v1/api/v2";
 
@@ -18,7 +20,7 @@ export type RecordedRequest = {
   body: string;
 };
 
-type Confirmation = { action: string; body: string; expiresAt: number; claimed: boolean };
+type Confirmation = { action: string; body: string; expiresAt: number; claimed: boolean; apply: FakeChange["apply"] };
 
 export type FakeApiOptions = {
   /** Execute closes the connection without answering (outcome unknown). */
@@ -57,6 +59,7 @@ export async function startFakeStageraApi(
   isValidAccessToken: (token: string) => boolean,
   options: FakeApiOptions = {},
 ): Promise<FakeStageraApi> {
+  const shop = options.shop ? createShop() : null;
   const requests: RecordedRequest[] = [];
   const confirmations = new Map<string, Confirmation>();
   const executed: FakeStageraApi["executed"] = [];
@@ -92,8 +95,8 @@ export async function startFakeStageraApi(
         json(res, 200, { data: "x".repeat(options.hugeBytes) });
         return;
       }
-      if (req.method === "GET" && options.shop) {
-        const reply = fakeShopRead(path, url.searchParams, new Date());
+      if (req.method === "GET" && shop) {
+        const reply = fakeShopRead(shop, path, url.searchParams);
         if (reply !== null) {
           json(res, 200, reply);
           return;
@@ -107,33 +110,31 @@ export async function startFakeStageraApi(
         json(res, 200, { data: [], pagination: { next_cursor: null, has_more: false } });
         return;
       }
-      if (req.method === "POST" && path === "/actions/crew/assign/prepare") {
+      const route = /^\/actions\/([a-z_]+)\/([a-z_]+)\/(prepare|execute)$/.exec(path);
+      const action = route ? route[1] + "." + route[2] : "";
+      if (req.method === "POST" && route?.[3] === "prepare") {
         const parsed = JSON.parse(body || "{}") as Record<string, unknown>;
-        if (typeof parsed.slot_id !== "string" || typeof parsed.crew_member_id !== "string") {
-          json(res, 422, { error: { code: "missing_action_field" } });
+        const proposal = prepareFakeAction(shop, action, parsed);
+        if (!proposal) {
+          json(res, 422, { error: { code: "invalid_action_input", message: "Check the selected records and required fields." } });
           return;
         }
         const confirmationToken = randomBytes(32).toString("base64url");
         const expiresAt = Date.now() + 300_000;
-        confirmations.set(confirmationToken, { action: "crew.assign", body, expiresAt, claimed: false });
+        for (const [key, entry] of confirmations) if (entry.expiresAt <= Date.now()) confirmations.delete(key);
+        confirmations.set(confirmationToken, { action, body, expiresAt, claimed: false, apply: proposal.apply });
         json(res, 201, {
           data: {
-            action: "crew.assign",
-            capability: "crew:write",
+            action, capability: proposal.capability,
             confirmation_token: confirmationToken,
             expires_at: new Date(expiresAt).toISOString(),
-            target: { type: "shift_role_slot", id: parsed.slot_id, version: "v1" },
-            preview: {
-              summary: "Assign Pat to A1 on Fake Gala",
-              target: { id: parsed.slot_id },
-              changes: { crew_member_id: parsed.crew_member_id },
-              warnings: [],
-            },
+            target: proposal.preview.target,
+            preview: proposal.preview,
           },
         });
         return;
       }
-      if (req.method === "POST" && path === "/actions/crew/assign/execute") {
+      if (req.method === "POST" && route?.[3] === "execute") {
         if (options.executeDrop) {
           req.socket.destroy();
           return;
@@ -141,7 +142,7 @@ export async function startFakeStageraApi(
         const confirmationToken = String(req.headers["x-stagera-confirmation"] ?? "");
         const idempotencyKey = String(req.headers["idempotency-key"] ?? "");
         const confirmation = confirmations.get(confirmationToken);
-        if (!confirmation || confirmation.claimed || !idempotencyKey) {
+        if (!confirmation || confirmation.claimed || !idempotencyKey || confirmation.action !== action || confirmation.expiresAt <= Date.now()) {
           json(res, 409, { error: { code: "confirmation_invalid" } });
           return;
         }
@@ -150,8 +151,13 @@ export async function startFakeStageraApi(
           return;
         }
         confirmation.claimed = true;
-        executed.push({ action: "crew.assign", body, idempotencyKey, token: confirmationToken });
-        json(res, 200, { data: { status: "assigned" } });
+        const result = confirmation.apply();
+        if (!result) {
+          json(res, 409, { error: { code: "stale_target", message: "This record changed. Please review it again." } });
+          return;
+        }
+        executed.push({ action, body, idempotencyKey, token: confirmationToken });
+        json(res, result.status, { data: result.data });
         return;
       }
       json(res, 404, { error: { code: "not_found", message: "Not found" } });

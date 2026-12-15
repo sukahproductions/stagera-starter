@@ -1,4 +1,4 @@
-// The local server's routes. The browser only ever talks to this server:
+// Starter routes (local, made-up data and read-only hosted). The browser only ever talks to this server:
 //   GET  /?k=<secret>                    the one-time link: sets the local cookie
 //   GET  /oauth/start, /oauth/callback   sign-in (top-level navigation)
 //   GET  /api/session                    signed in or not, nothing else
@@ -6,13 +6,14 @@
 //   GET  /api/stagera/<path>             reads, forwarded with the token
 //   POST /api/actions/prepare            { action, input }   (allowlisted actions)
 //   POST /api/actions/execute            { prepared_id }
-// Everything except the one-time link and the sign-in callback needs the
-// local cookie. Everything else under /api is refused. Page paths go through
+// Local mode checks a launch cookie. Hosted mode uses a separate sign-in for
+// each browser and refuses both action endpoints. Page paths go through
 // the page guard, then to the page server.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { RefreshUnavailableError } from "./auth";
+import { RefreshUnavailableError, type TokenSession } from "./token-session";
+import { isRecord, parsePreparation, validExecution } from "./action-responses";
 import type { PreparedStore } from "./actions";
 import type { StarterConfig } from "./config";
 import { log } from "./log";
@@ -210,29 +211,36 @@ async function readLimited(response: Response, max: number): Promise<string> {
 }
 
 export function createHandler(deps: AppDeps): (req: IncomingMessage, res: ServerResponse) => void {
-  const allowedHosts = () => deps.config.mode === "hosted" && deps.config.redirectUri ? [new URL(deps.config.redirectUri).host] : [`127.0.0.1:${deps.port()}`, `localhost:${deps.port()}`];
-  const allowedOrigins = () => deps.config.mode === "hosted" && deps.config.redirectUri ? [new URL(deps.config.redirectUri).origin] : allowedHosts().map((host) => `http://${host}`);
-  const hasLocalKey = (req: IncomingMessage) => deps.config.mode === "hosted" || hasLocalKeyCookie(req, deps.launchSecret);
-  const actionEnabled = (name: string) => enabledActions(deps.config.actionsAllowlistPath).has(name);
+  const hosted = deps.config.mode === "hosted";
+  const hostedOrigin = hosted ? new URL(deps.config.redirectUri!).origin : null;
+  const allowedOrigins = () => hostedOrigin ? [hostedOrigin] : [`http://127.0.0.1:${deps.port()}`, `http://localhost:${deps.port()}`];
+  const availableActions = () => hosted ? [] : [...enabledActions(deps.config.actionsAllowlistPath)].filter((name) => deps.actionNames.has(name));
+  const actionEnabled = (name: string) => availableActions().includes(name);
 
   type Upstream = { status: number; body: unknown; headers: Record<string, string> };
   type CallInit = { method: "GET" | "POST"; body?: string; headers?: Record<string, string>; retryOn401: boolean; outcomeUnknownOnFailure?: boolean };
 
-  async function token(req: IncomingMessage, res: ServerResponse, fresh: boolean): Promise<string> {
-    try {
-      if (fresh) await deps.auth.forceRefresh(req, res);
-      const value = await deps.auth.accessToken(req, res);
-      if (!value) throw new HttpError(401, "signed_out");
-      return value;
-    } catch (err) {
-      if (err instanceof RefreshUnavailableError) throw new HttpError(503, err.reconnect ? "reconnect_suggested" : "stagera_unavailable");
-      throw err;
-    }
+  function checkSession(req: IncomingMessage, expected: TokenSession | null, sentWrite = false): asserts expected is TokenSession {
+    const active = deps.auth.current(req);
+    if (active && active === expected) return;
+    if (sentWrite) throw new HttpError(504, "outcome_unknown");
+    if (active) throw new HttpError(409, "session_changed");
+    throw new HttpError(401, "signed_out");
   }
 
-  async function callUpstream(req: IncomingMessage, res: ServerResponse, url: URL, init: CallInit): Promise<Upstream> {
-    let bearer = await token(req, res, false);
-    for (let attempt = 0; ; attempt += 1) {
+  async function callUpstream(req: IncomingMessage, res: ServerResponse, session: TokenSession | null, url: URL, init: CallInit): Promise<Upstream> {
+    checkSession(req, session);
+    let rejected: string | undefined;
+    for (;;) {
+      let bearer: string | null;
+      try {
+        bearer = await session.accessToken(rejected);
+      } catch (err) {
+        if (err instanceof RefreshUnavailableError) throw new HttpError(503, err.reconnect ? "reconnect_suggested" : "stagera_unavailable");
+        throw err;
+      }
+      checkSession(req, session);
+      if (!bearer) throw new HttpError(401, "signed_out");
       let response: Response;
       let text: string;
       try {
@@ -249,35 +257,29 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
           redirect: "manual",
           signal: AbortSignal.timeout(deps.config.upstreamTimeoutMs),
         });
-        if (response.status === 401) {
-          // Stagera says the admin revoked this connection: no refresh can help.
-          const peek = await readLimited(response.clone(), 65_536).catch(() => "");
-          if (peek.includes("\"mcp_access_revoked\"")) {
-            await response.body?.cancel();
-            deps.auth.signOut(req, res);
-            deps.prepared.clear();
-            throw new HttpError(401, "signed_out");
-          }
-        }
-        if (response.status === 401 && init.retryOn401 && attempt === 0) {
-          await response.body?.cancel();
-          bearer = await token(req, res, true);
-          continue;
-        }
         text = await readLimited(response, deps.config.maxUpstreamBytes);
       } catch (err) {
-        // A revoked connection is a definite no: nothing was done.
-        if (err instanceof HttpError && err.code === "signed_out") throw err;
-        // Once an execute has been sent, a lost answer may still mean it happened.
         if (init.outcomeUnknownOnFailure) throw new HttpError(504, "outcome_unknown");
         if (err instanceof HttpError) throw err;
         throw new HttpError(502, "upstream_unavailable");
       }
+      checkSession(req, session, init.outcomeUnknownOnFailure);
       let body: unknown;
       try {
-        body = text ? (JSON.parse(text) as unknown) : null;
+        body = JSON.parse(text) as unknown;
       } catch {
-        body = { error: { code: "upstream_not_json", message: "Stagera did not answer with JSON." } };
+        if (init.outcomeUnknownOnFailure) throw new HttpError(504, "outcome_unknown");
+        throw new HttpError(502, "upstream_not_json");
+      }
+      const error = isRecord(body) && isRecord(body.error) ? body.error.code : null;
+      if ((response.status === 401 || response.status === 403) && (error === "mcp_access_revoked" || error === "app_access_revoked")) {
+        deps.auth.signOut(req, res);
+        deps.prepared.clear();
+        throw new HttpError(401, "signed_out");
+      }
+      if (response.status === 401 && init.retryOn401 && !rejected) {
+        rejected = bearer;
+        continue;
       }
       const headers: Record<string, string> = {};
       for (const name of PASS_HEADERS) {
@@ -299,11 +301,14 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     } catch {
       throw new HttpError(400, "invalid_path");
     }
-    const upstream = await callUpstream(req, res, url, { method: "GET", retryOn401: true });
+    const session = deps.auth.current(req);
+    const upstream = await callUpstream(req, res, session, url, { method: "GET", retryOn401: true });
+    checkSession(req, session);
     send(res, upstream.status, upstream.body, upstream.headers);
   }
 
   async function handlePrepare(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const session = deps.auth.current(req);
     const body = await readJsonBody(req);
     const action = body.action;
     const input = body.input;
@@ -313,32 +318,36 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     if (typeof input !== "object" || input === null || Array.isArray(input)) throw new HttpError(400, "invalid_body");
     const payload = input as Record<string, unknown>;
     const url = upstreamUrl(deps.config.apiBase, actionPath(action, "prepare"), "");
-    const upstream = await callUpstream(req, res, url, { method: "POST", body: JSON.stringify(payload), retryOn401: true });
-    const data = (upstream.body as { data?: Record<string, unknown> } | null)?.data;
-    const confirmation = data?.confirmation_token;
-    if (upstream.status >= 300 || typeof confirmation !== "string") {
-      const error = (upstream.body as { error?: unknown } | null)?.error ?? { code: "prepare_failed" };
-      send(res, upstream.status >= 300 ? upstream.status : 502, { error }, upstream.headers);
+    const upstream = await callUpstream(req, res, session, url, { method: "POST", body: JSON.stringify(payload), retryOn401: true });
+    checkSession(req, session);
+    if (upstream.status >= 300) {
+      const error = isRecord(upstream.body) && upstream.body.error ? upstream.body.error : { code: "prepare_failed" };
+      send(res, upstream.status, { error }, upstream.headers);
       return;
     }
-    const expires = typeof data?.expires_at === "string" ? Date.parse(data.expires_at) : Number.NaN;
+    const result = parsePreparation(action, payload, upstream.body);
+    if (!result) throw new HttpError(502, "invalid_preview");
     const change = deps.prepared.add({
       action,
       input: payload,
-      confirmationToken: confirmation,
-      upstreamExpiresAt: Number.isFinite(expires) ? expires : null,
+      quoteAmounts: result.quoteAmounts,
+      confirmationToken: result.token,
+      upstreamExpiresAt: result.expiresAt,
     });
+    if (!change) throw new HttpError(410, "prepare_expired");
     log("action_prepared", { action });
     send(res, 201, {
       prepared_id: change.id,
       action,
       expires_at: new Date(change.expiresAt).toISOString(),
-      preview: data?.preview ?? null,
+      preview: result.preview,
     });
   }
 
   async function handleExecute(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const session = deps.auth.current(req);
     const body = await readJsonBody(req);
+    checkSession(req, session);
     if (!hasOnlyKeys(body, ["prepared_id"]) || typeof body.prepared_id !== "string") {
       throw new HttpError(400, "invalid_body");
     }
@@ -347,13 +356,17 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     const { change } = taken;
     if (!actionEnabled(change.action)) throw new HttpError(403, "action_not_enabled");
     const url = upstreamUrl(deps.config.apiBase, actionPath(change.action, "execute"), "");
-    const upstream = await callUpstream(req, res, url, {
+    const upstream = await callUpstream(req, res, session, url, {
       method: "POST",
       body: JSON.stringify(change.input),
       headers: { "X-Stagera-Confirmation": change.confirmationToken, "Idempotency-Key": change.idempotencyKey },
       retryOn401: false,
       outcomeUnknownOnFailure: true,
     });
+    checkSession(req, session, true);
+    const refused = upstream.status >= 400 && upstream.status < 500;
+    const accepted = validExecution(change, upstream.status, upstream.body);
+    if (!refused && !accepted) throw new HttpError(504, "outcome_unknown");
     log("action_executed", { action: change.action, status: upstream.status });
     send(res, upstream.status, upstream.body, upstream.headers);
   }
@@ -366,23 +379,23 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     const rawSearch = queryAt === -1 ? "" : rawUrl.slice(queryAt);
     const isApi = rawPath === "/api" || rawPath.startsWith("/api/");
 
-    const hostOk = deps.config.mode === "hosted" || allowedHosts().includes(String(req.headers.host ?? ""));
+    const hostOk = (hosted && deps.pages !== "dev") || hostAllowed(req, deps.port());
     if (!hostOk) {
       sendError(res, 421, "wrong_host");
       return;
     }
 
-    // The sign-in callback comes from Stagera's site and carries no cookie;
-    // the state value, used once, is what ties it to this server.
+    // Hosted callbacks also require the signed state cookie set at sign-in.
     if (rawPath === "/oauth/callback" && req.method === "GET") {
       const result = await deps.auth.completeSignIn(req, res, new URLSearchParams(rawSearch));
+      if (result.ok) deps.prepared.clear();
       continueTo(res, result.ok ? "/" : `/?signin_error=${result.code}`);
       return;
     }
 
     // The one-time link printed in the terminal.
     const key = rawPath === "/" && req.method === "GET" ? new URLSearchParams(rawSearch).get("k") : null;
-    if (key !== null) {
+    if (!hosted && key !== null) {
       if (!sameSecret(key, deps.launchSecret)) {
         html(res, 401, `<p>${pageText.wrongLink}</p>`);
         return;
@@ -396,7 +409,7 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
       return;
     }
 
-    if (!hasLocalKey(req)) {
+    if (!hosted && !hasLocalKeyCookie(req, deps.launchSecret)) {
       if (isApi) sendError(res, 401, "local_key_required");
       else html(res, 401, `<p>${pageText.openTerminalLink}</p>`);
       return;
@@ -423,11 +436,13 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
       if (!sameSiteOk) throw new HttpError(403, "foreign_origin");
 
       if (rawPath === "/api/session" && req.method === "GET") {
+        const session = deps.auth.current(req);
         send(res, 200, {
-          signedIn: deps.auth.signedIn(req),
-          expiresAt: deps.auth.expiresAt(req),
-          reconnect: deps.auth.reconnectSuggested(req),
+          signedIn: session !== null,
+          expiresAt: session?.expiresAt ?? null,
+          reconnect: session?.reconnectSuggested ?? false,
           mode: deps.config.mode,
+          enabledActions: availableActions(),
         });
         return;
       }
@@ -442,12 +457,12 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
         return;
       }
       if (rawPath === "/api/actions/prepare" && req.method === "POST") {
-        if (deps.config.mode === "hosted") throw new HttpError(403, "forbidden");
+        if (hosted) throw new HttpError(403, "forbidden");
         await handlePrepare(req, res);
         return;
       }
       if (rawPath === "/api/actions/execute" && req.method === "POST") {
-        if (deps.config.mode === "hosted") throw new HttpError(403, "forbidden");
+        if (hosted) throw new HttpError(403, "forbidden");
         await handleExecute(req, res);
         return;
       }

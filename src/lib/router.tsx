@@ -8,10 +8,11 @@ export function navigate(to: string): void {
   window.dispatchEvent(new Event(NAVIGATE));
 }
 
-export function usePath(): string {
-  const [path, setPath] = useState(() => window.location.pathname);
+export function useLocation() {
+  const current = () => ({ path: window.location.pathname, search: window.location.search });
+  const [location, setLocation] = useState(current);
   useEffect(() => {
-    const update = () => setPath(window.location.pathname);
+    const update = () => setLocation(current());
     window.addEventListener("popstate", update);
     window.addEventListener(NAVIGATE, update);
     return () => {
@@ -19,17 +20,23 @@ export function usePath(): string {
       window.removeEventListener(NAVIGATE, update);
     };
   }, []);
-  return path;
+  return location;
 }
 
-export function Link({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
+export function Link({ to, children, className, current, label }: {
+  to: string;
+  children: ReactNode;
+  className?: string;
+  current?: boolean;
+  label?: string;
+}) {
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     navigate(to);
   };
   return (
-    <a href={to} onClick={onClick} className={className}>
+    <a href={to} onClick={onClick} className={className} aria-label={label} aria-current={current ? "page" : undefined}>
       {children}
     </a>
   );
@@ -44,8 +51,13 @@ export function match(pattern: string, path: string): Record<string, string> | n
   for (let i = 0; i < want.length; i += 1) {
     const part = want[i] ?? "";
     const value = got[i] ?? "";
-    if (part.startsWith(":")) params[part.slice(1)] = decodeURIComponent(value);
-    else if (part !== value) return null;
+    if (part.startsWith(":")) {
+      try {
+        params[part.slice(1)] = decodeURIComponent(value);
+      } catch {
+        return null;
+      }
+    } else if (part !== value) return null;
   }
   return params;
 }

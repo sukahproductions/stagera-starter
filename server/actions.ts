@@ -7,10 +7,13 @@ import { readFileSync } from "node:fs";
 
 export const CONFIRMATION_WINDOW_MS = 5 * 60_000;
 
+export type QuoteAmounts = { subtotal: number; tax_rate: number; tax_amount: number; total_amount: number };
+
 export type PreparedChange = {
   id: string;
   action: string;
   input: Record<string, unknown>;
+  quoteAmounts: QuoteAmounts | null;
   confirmationToken: string;
   idempotencyKey: string;
   expiresAt: number;
@@ -25,16 +28,18 @@ export class PreparedStore {
 
   constructor(private readonly now: () => number) {}
 
-  add(input: Omit<PreparedChange, "id" | "idempotencyKey" | "expiresAt"> & { upstreamExpiresAt: number | null }): PreparedChange {
+  add(input: Omit<PreparedChange, "id" | "idempotencyKey" | "expiresAt"> & { upstreamExpiresAt: number }): PreparedChange | null {
     this.prune();
+    if (input.upstreamExpiresAt <= this.now()) return null;
     const cap = this.now() + CONFIRMATION_WINDOW_MS;
     const change: PreparedChange = {
       id: randomBytes(18).toString("base64url"),
       action: input.action,
       input: input.input,
+      quoteAmounts: input.quoteAmounts,
       confirmationToken: input.confirmationToken,
       idempotencyKey: randomUUID(),
-      expiresAt: input.upstreamExpiresAt === null ? cap : Math.min(cap, input.upstreamExpiresAt),
+      expiresAt: Math.min(cap, input.upstreamExpiresAt),
     };
     this.items.set(change.id, change);
     return change;
@@ -45,7 +50,7 @@ export class PreparedStore {
     const change = this.items.get(id);
     if (!change) return { ok: false, code: "not_prepared" };
     this.items.delete(id);
-    if (this.now() > change.expiresAt) return { ok: false, code: "prepare_expired" };
+    if (this.now() >= change.expiresAt) return { ok: false, code: "prepare_expired" };
     return { ok: true, change };
   }
 

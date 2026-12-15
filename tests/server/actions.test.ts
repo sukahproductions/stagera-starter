@@ -57,7 +57,10 @@ describe("prepare and execute", () => {
   it("executes a prepared change once, with the confirmation Stagera issued", async () => {
     const { body } = await prepare();
     const first = await execute({ prepared_id: body.prepared_id });
-    expect(first.status).toBe(200);
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({
+      data: { candidate_id: expect.any(String), slot_id: SLOT, crew_member_id: CREW, status: "confirmed" },
+    });
     expect(h.api.executed).toHaveLength(1);
     const sent = h.api.executed[0];
     expect(h.api.confirmations.has(sent?.token ?? "")).toBe(true);
@@ -97,6 +100,21 @@ describe("prepare and execute", () => {
 // (actionEnabled returns true). "refuses an action that is not on the
 // allowlist" and "checks the allowlist again at execute" go red.
 describe("the action allowlist", () => {
+  it("advertises only enabled catalog entries and follows changes to the file", async () => {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(h.allowlistPath, JSON.stringify(["crew.assign", "unknown.name", "crew.assign"]));
+    expect(await (await h.fetchApp("/api/session")).json()).toMatchObject({ enabledActions: ["crew.assign"] });
+    writeFileSync(h.allowlistPath, "{");
+    expect(await (await h.fetchApp("/api/session")).json()).toMatchObject({ enabledActions: [] });
+  });
+
+  it("invalidates pending confirmations when the local account is replaced", async () => {
+    const { body } = await prepare();
+    await h.signIn();
+    expect((await execute({ prepared_id: body.prepared_id })).status).toBe(409);
+    expect(h.api.executed).toHaveLength(0);
+  });
+
   it("ships with only crew.assign enabled", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
