@@ -2,6 +2,7 @@
 export type Area = "jobs" | "inventory" | "quotes";
 export type StarterConfig = {
   brand: string;
+  agentStatus?: boolean;
   accent: string;
   shopName?: string;
   timezone?: string;
@@ -11,6 +12,7 @@ export type StarterConfig = {
 
 export const starter: StarterConfig = {
   brand: "Stagera",
+  agentStatus: false,
   accent: "#1656cd",
   areas: ["jobs", "inventory", "quotes"],
   tools: { today: true, clients: true, gear: true, pullSheets: true },
