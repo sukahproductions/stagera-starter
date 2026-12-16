@@ -5,7 +5,16 @@ import { hasScope } from "./lib/access";
 import type { ShopInfo } from "./lib/shop";
 import type { Route } from "./routes";
 
-export const extraPages: Route[] = [];
+import { AgentStatus, agentStatusVisible } from "./pages/AgentStatus";
+import { starter } from "./starter";
+
+export const extraPages: Route[] = [
+  {
+    area: "jobs", path: "/agent-status", nav: "Agent status",
+    visible: (shop) => starter.agentStatus === true && agentStatusVisible(shop),
+    render: () => <AgentStatus />,
+  },
+];
 
 export type JobSection = {
   id: string;

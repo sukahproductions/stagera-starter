@@ -82,3 +82,17 @@ See [the hosted UI fixtures](../tests/ui/workspace.test.tsx). A crew member with
 ## Add a change
 
 Only fake and local modes can change data. Copy [NewJob](../src/components/NewJob.tsx) or [AssignCrew](../src/components/AssignCrew.tsx). Check the mode and `enabledActions`. Ask the shop owner before editing `stagera.actions.json`. Pass the exact input to `prepare`, render `ConfirmAction` and refresh only after completion. Keep the confirmation visible until the person decides. If the result is uncertain, check Stagera before preparing another change.
+
+## Optional agent status
+
+Set `agentStatus: true` in [src/starter.ts](../src/starter.ts) and keep Jobs enabled.
+Open **Agent status** under Jobs or visit `/agent-status`. Fake mode shows five
+sample agents and never calls the agent API. Hosted staff sessions have no
+Agents grant, so the page stays hidden and makes no request there.
+
+In local mode the owner's existing connection needs the Agents grant
+(`agents:write` even for reads), Agents access and an eligible seat.
+This page only reads `GET /agents`. Front Desk and Quote Chaser have separate
+settings, so check their switches in Stagera. A live status describes the
+configured mode. It does not verify recent runs or accuracy. The review link
+opens the main Stagera app in a separate tab. Check the workspace before acting.
